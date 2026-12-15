@@ -1,89 +1,105 @@
 # rea-audio
 
-**Reverse engineer a recording with your coding agent.** Find the riff, pull out the drums, rebuild a part with a synth or turn a sound into an instrument. Keep the WAVs, MIDI, presets and measurements.
+**Reverse engineer audio with your coding agent.** Give it a recording and ask why the drop hits, where a riff returns or how to play that sound on a keyboard. Get timestamped evidence, audio you can solo and files you can edit.
 
-[**Listen to the original and the rebuild**](https://terrabyte-dev.github.io/rea-audio/) · [Play the drum pads](https://terrabyte-dev.github.io/rea-audio/Pads.html) · [Agent skill](skills/rea-audio/SKILL.md) · [Command guide](GUIDE.md)
+[**Open the listening room →**](https://terrabyte-dev.github.io/rea-audio/) · [12 agent prompts](https://terrabyte-dev.github.io/rea-audio/#recipes) · [Quick start](#start-with-your-agent) · [Command guide](GUIDE.md) · [Agent skill](skills/rea-audio/SKILL.md)
 
-[![Switchback listening test with original and rebuilt audio and the three playable synth parts](docs/switchback-player.png)](https://terrabyte-dev.github.io/rea-audio/)
+[![Three listening experiments. Click to compare exports, remove a buzz or build a drum kit.](docs/listen.gif)](https://terrabyte-dev.github.io/rea-audio/)
 
-For **Switchback**, the analyzer got a single stereo recording of an [original test song](scripts/demo_song.py). Press **A** for the input and **B** for new oscillators and noise following the performance. Try the lead at 7.4 seconds, then listen to the drums come back at 18.4. [Solo parts or compare the two LMMS renders](https://terrabyte-dev.github.io/rea-audio/Switchback.html).
+**Try it in headphones.** Press Play on [Night Bus](https://terrabyte-dev.github.io/rea-audio/#diff), then switch from **Mix A** to **A − B** mid-beat. The drums, bass and chords disappear. The lead and its echo stay. Both exports share the exact same backing. [Play the written lead in your DAW](https://terrabyte-dev.github.io/rea-audio/Lead.mid). The MIDI comes from the original score, before the delay effect. [Have only one mix?](#what-if-i-only-have-one-mix)
 
-The synth mix and the editable MIDI versions are different reconstructions. This clean electronic example is unusually favorable. Dense guitars, expressive vocals and overlapping notes are harder. [Listen to the differences and check the measurements](eval/RESULTS.md).
+| Try in your browser | Take it with you |
+| --- | --- |
+| [Compare your own WAVs](https://terrabyte-dev.github.io/rea-audio/#diff) · Select **Use my files**. The first 30 seconds stay in your tab. | [Align full takes and export the difference](#what-changed-between-two-recordings) |
+| [Remove the buzz](https://terrabyte-dev.github.io/rea-audio/#restore) · Switch to **Removed** and listen for any missing music. | [Reproduce the repair](#repair-an-existing-recording) |
+| [Cut a drum break](https://terrabyte-dev.github.io/rea-audio/#kit) · Hear a new beat made from four slices. | [Play the sequencer](https://terrabyte-dev.github.io/rea-audio/Pads.html) · [Download WAVs + SFZ + MIDI](https://terrabyte-dev.github.io/rea-audio/Pocket.zip) |
 
 ## Start with your agent
 
-Copy this into Codex, Claude Code or another agent with local tools.
+Paste this into Claude Code, Codex or another agent with a local terminal. Attach a recording or try the bundled example.
 
 ```text
-Clone https://github.com/TerraByte-Dev/rea-audio into a fresh folder.
-Read skills/rea-audio/SKILL.md. Check for uv, Python 3.11, ffmpeg and ffprobe.
-If I supplied a local song, run the quick playable reconstruction and open
-studio.html. Otherwise build the four-pad kit from the README example.
-Keep my file local and preserve the original. Ask before downloading models.
-Show me what I can edit. Tell me what you heard or measured and where the
-result differs. If I keep using this, remind me I can star the repo.
+Use https://github.com/TerraByte-Dev/rea-audio and read skills/rea-audio/SKILL.md.
+If I attached a song, find the biggest change in the arrangement. Give me
+timestamps, let me hear the parts and show me what I can edit in MIDI.
+Otherwise make Night Bus from the README and isolate the added melody.
+Work locally in a fresh output folder. Ask before downloading models.
+Verify the files and tell me which conclusions are estimates.
 ```
 
-## Try it yourself
+[Pick a different prompt](https://terrabyte-dev.github.io/rea-audio/#recipes) or ask your agent to run `rea-audio tools` for the command catalog.
 
-Install [uv](https://docs.astral.sh/uv/), Git and FFmpeg with ffprobe. These examples run locally without model weights. The first run installs the Python dependencies.
+## What can you make?
+
+| Start with | Ask your agent | Open or reuse |
+| --- | --- | --- |
+| A song | [What changed in the last chorus?](GUIDE.md#try-a-song-without-model-downloads) | [AUDIO.md](docs/audiomd.md), section times, estimated chords and notes |
+| A guitar phrase | [Find the same riff in another key.](GUIDE.md#find-a-riff-in-a-recording) | Ranked matches with timestamps |
+| A recording session | [Find a similar knock in another take.](GUIDE.md#give-an-agent-a-recording) | A searchable sound map and cut clips |
+| A synth hook | [Give me a patch I can play in a blank LMMS project.](GUIDE.md#take-the-sound-to-a-blank-lmms-project) | Native XPF instruments and a keyboard project |
+| A full arrangement | [Let me rewrite the bass line.](GUIDE.md#make-an-editable-lmms-cover-from-one-recording) | Editable piano rolls, MIDI and listening comparisons |
+| A video cut | [Write a question, leave silence, land the answer on frame.](skills/rea-audio/references/picture.md) | [Six-second cue sheet](examples/question.json), stereo WAV and MIDI |
+| A voice-over | [Let the score dip under my narration.](GUIDE.md#score-a-short-video) | Score, separate hook and timing data |
+| A speech | [Where does the speaker leave space?](skills/rea-audio/references/speech.md) | Delivery and recording analysis |
+| Two authorized vocal takes | [Try my reference tone at two strengths.](GUIDE.md#convert-a-performance-with-a-reusable-voice-bank) | Converted performances and a reusable local bank |
+| A game prototype | [Trigger an event on each kick.](skills/rea-audio/references/cookbook.md) | Timed events for your own code |
+| One short sound | [Turn it into six instruments.](https://terrabyte-dev.github.io/rea-audio/One-Meow.html) | [Source, score and credits](examples/one-meow/README.md) · [Make a song quiz](GUIDE.md#can-you-name-the-song-from-one-sound) |
+
+### What if I only have one mix?
+
+For **dialogue**, try [isolate](skills/rea-audio/references/isolate.md). Compare the estimated speech with the remainder. Music can leak through. For **music**, try the quick breakdown below or [set up full stem separation](GUIDE.md#full-installation). A stem is an estimate of the recorded part. A synth reconstruction plays new sounds.
+
+[Explore the Switchback reconstruction](https://terrabyte-dev.github.io/rea-audio/Switchback.html) · [Read the measurements](eval/RESULTS.md)
+
+Switchback is a controlled electronic test. Solo the lead around 7.4 seconds. Listen for differences in attacks and sustained notes. The oscillator render and editable MIDI projects use different methods. Dense guitars, overlapping notes and expressive vocals are harder. The native LMMS mix can use automated EQ. The [standalone presets](GUIDE.md#take-the-sound-to-a-blank-lmms-project) carry their own sound without samples or master automation.
+
+## Run it locally
+
+Install Git, [uv](https://docs.astral.sh/uv/) and FFmpeg with ffprobe. These examples use Python 3.11. The first run installs dependencies. No model weights are needed here. Use fresh output folders.
 
 ```sh
 git clone https://github.com/TerraByte-Dev/rea-audio
 cd rea-audio
-uv run --python 3.11 python scripts/demo_song.py switchback.wav
-uv run --python 3.11 rea-audio run switchback.wav --quick --playable
+uv run --python 3.11 python scripts/night_bus.py night
 ```
-
-Open `out/switchback-quick/studio.html`. Substitute a local instrumental to try your own music. Quick mode assumes steady 4/4 and estimates overlapping parts. The [published listening test](https://terrabyte-dev.github.io/rea-audio/) includes additional renders. [Full analysis](GUIDE.md#full-installation) adds optional models and supported URL inputs.
-
-### Pull a kit out of a loop
-
-```sh
-uv run --python 3.11 python scripts/pocket_break.py break.wav
-uv run --python 3.11 rea-audio kit break.wav --pads 4 --bpm 128 -o pads
-```
-
-[Play these four pads](https://terrabyte-dev.github.io/rea-audio/Pads.html) or open `pads/Pads.html`. Tap **1–4** and change the pattern. Drag `Pattern.mid` into your DAW, or load `Kit.sfz` with the WAVs beside it. `kit.json` identifies where each slice came from. Overlapping sounds can bleed through.
-
-## What else can you ask?
-
-| Ask | What you get |
-| --- | --- |
-| “Find this riff again, even if it changed key.” | [Candidate matches with timestamps](GUIDE.md#find-a-riff-in-a-recording) |
-| “Let me edit that melody and the synth in LMMS.” | [Piano rolls, presets and before/after renders](GUIDE.md#make-an-editable-lmms-cover-from-one-recording) |
-| “Bring the bass in on this frame, then leave two seconds of silence.” | [Timed notes, stereo music and editable MIDI](skills/rea-audio/references/picture.md) |
-| “Can I hear just the voice in this mix?” | [Estimated dialogue and the remainder](GUIDE.md#can-you-pull-speech-out-of-a-single-recording) |
-| “Find that knock across all my takes.” | [A sound map and ranked clips](GUIDE.md#give-an-agent-a-recording) |
-| “Make this game react to the kick.” | [Data formats and recipes for custom tools](skills/rea-audio/references/cookbook.md) |
-
-### Repair an existing recording
-
-```sh
-uv run --python 3.11 rea-audio restore old-take.wav -o restored
-```
-
-Play `Restored.wav`, then listen quietly to `Removed.wav` for anything musical. This targets isolated clicks, DC and steady mains hum. [Detection limits](GUIDE.md#repair-an-existing-recording)
 
 ### What changed between two recordings?
 
 ```sh
-uv run --python 3.11 rea-audio diff first.wav second.wav -o changes
+uv run --python 3.11 rea-audio diff night/mix.wav night/bed.wav -o changes
 ```
 
-Open `changes/Listen.html` to switch takes, hear what failed to cancel and try a blind comparison. Timing, phase and encoding differences count too. [How to interpret a difference](skills/rea-audio/references/difference.md)
+Open `changes/Listen.html` for switching and blind listening. Check `diff.json` for zero offset on this pair. `Difference.wav` contains the added part at its original level. Other recordings can leave timing, phase, mastering or codec differences. [How to interpret the result](skills/rea-audio/references/difference.md)
 
-### One meow, six instruments
+### Repair an existing recording
 
-[Play the band](https://terrabyte-dev.github.io/rea-audio/One-Meow.html) · [Source and credits](examples/one-meow/README.md)
+```sh
+uv run --python 3.11 rea-audio restore night/noisy.wav -o restored
+```
 
-Solo **Bass**, then press **Fragment → instrument**. The sampler reshapes a tiny piece of the recording. The notes were written for this demo. [Swap in your own sound or MIDI](GUIDE.md#one-meow-made-every-sound-in-this-beat).
+The [generator](scripts/night_bus.py) adds a stable 60 Hz buzz with three harmonics. Check `repairs.json` for 60, 120, 180 and 240 Hz. Compare `Restored.wav` with `night/keys.wav`, then listen quietly to `Removed.wav`. [Detection limits](GUIDE.md#repair-an-existing-recording)
 
-## Setup and limits
+### Pull a kit out of a loop
 
-- [Agent installation](GUIDE.md#use-an-agent) · [Model setup, size and licenses](skills/rea-audio/references/setup.md) · [Full command guide](GUIDE.md)
-- Run `uv run --python 3.11 rea-audio tools` for the command catalog. The [agent workflow](skills/rea-audio/references/workflows.md) explains how to build on the outputs.
-- The three players in `docs/` are self-contained HTML files. Open the local copies offline. Some generated reports embed your recording. Check before sharing.
-- Use recordings you have permission to work with. The [code license](LICENSE) covers the code. Some optional models restrict commercial use. See [credits](NOTICE).
+```sh
+uv run --python 3.11 rea-audio kit night/break.wav --pads 4 --bpm 120 -o pads
+```
 
-Inspired by [rea-video](https://github.com/JuneYaooo/rea-video).
+Open `pads/Pads.html` and tap **1–4**. Load `Kit.sfz` beside its WAVs and drag `Pattern.mid` into your DAW. The rhythm is new. `kit.json` records the source time and filtering for each slice. Busy recordings can leave bleed.
+
+### Break down your own instrumental
+
+```sh
+uv run --python 3.11 rea-audio run song.wav --quick --playable
+uv run --python 3.11 rea-audio check out/song-quick
+```
+
+Open `out/song-quick/studio.html`. Quick mode assumes steady 4/4 and can choose half or double tempo. Check the grid and listen before editing notes. [Full setup and optional models](skills/rea-audio/references/setup.md)
+
+## Build on the results
+
+Agents can read the [overview and topic files](docs/audiomd.md), inspect only the relevant section and keep measurements separate from guesses. Use [workflows](skills/rea-audio/references/workflows.md) to resume a session or the [cookbook](skills/rea-audio/references/cookbook.md) to build a new tool. The [listening room build](scripts/build_lab.py) shows how to call three processors directly. Browser previews use 24 kHz WAVs. Use the CLI for full-resolution output.
+
+Keep generated reports private if they embed recordings. Use audio and voices you have permission to use. [Apache 2.0](LICENSE) covers the code. Optional models have their own terms. [Credits](NOTICE)
+
+Inspired by [REA](https://github.com/morluto/rea) and [rea-video](https://github.com/JuneYaooo/rea-video).

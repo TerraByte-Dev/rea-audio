@@ -16,7 +16,7 @@ def test_demo_links():
         path = ROOT / source
         for link in re.findall(r"\]\(([^)\s]+)\)", path.read_text(encoding="utf8")):
             if link.startswith(SITE):
-                assert (ROOT / "docs" / (link[len(SITE):] or "index.html")).is_file(), link
+                assert (ROOT / "docs" / (urlsplit(link).path.removeprefix("/rea-audio/") or "index.html")).is_file(), link
                 continue
             target = urlsplit(link)
             if target.scheme:
@@ -35,14 +35,76 @@ def test_demo_links():
 def test_player_uses_the_published_recording():
     docs = ROOT / "docs"
     html = (docs / "Switchback.html").read_text(encoding="utf8")
-    index = (docs / "index.html").read_text(encoding="utf8")
+    assert "Switchback.html" in (docs / "index.html").read_text(encoding="utf8")
     data = json.loads(html.split('<script id="data" type="application/json">')[1].split("</script>")[0])
     assert data["generated"] and data["modes"][0]["name"] == "Original"
     assert [p["name"] for p in data["parts"]] == ["bass", "drums", "other"]
-    assert f'max="{data["duration"]}"' in index
-    peaks = [[round(255*min(1, v)) for v in p["peaks"]] for p in data["parts"]]
-    preview = (docs / "peaks.js").read_text(encoding="utf8").split("const peaks = ")[1]
-    assert json.loads(preview.strip().rstrip(";")) == peaks
+
+
+def test_lab_previews():
+    import numpy as np
+    import soundfile as sf
+    from zipfile import ZipFile
+
+    docs = ROOT / "docs"
+    waves = json.loads((docs / "wave.json").read_text())
+    assert set(waves) == {"mix", "bed", "Difference", "noisy", "Restored", "Removed", "break", "Groove"}
+    tracks = {}
+    for name, peaks in waves.items():
+        audio, sr = sf.read(docs / (name+".wav"))
+        assert sr == 24000 and len(audio) == sr * (4 if name in ("break", "Groove") else 8)
+        assert .01 < abs(audio).max() < 1
+        measured = abs(audio.reshape(480, -1)).max(axis=1)*255
+        np.testing.assert_allclose(peaks, measured, atol=.51)
+        tracks[name] = audio
+    for a, b, delta in [("mix", "bed", "Difference"), ("noisy", "Restored", "Removed")]:
+        np.testing.assert_allclose(tracks[a]-tracks[b], tracks[delta], atol=.002)
+    import mido
+    lead = mido.MidiFile(docs / "Lead.mid")
+    assert abs(lead.length - 8) < .001
+    assert sum(msg.type == "note_on" for msg in lead) == 18
+    with ZipFile(docs / "Pocket.zip") as z:
+        kit = json.loads(z.read("kit.json"))
+        assert kit["bpm"] == 120 and len(kit["pads"]) == 4
+        assert z.read("Pattern.mid").startswith(b"MThd")
+        for pad in kit["pads"]:
+            assert pad["file"] in z.read("Kit.sfz").decode()
+            assert z.read(pad["file"]).startswith(b"RIFF")
+
+
+def test_agent_recipes(monkeypatch):
+    import argparse
+    import shlex
+    from rea_audio import cli
+
+    class Parsed(Exception):
+        pass
+
+    parse = argparse.ArgumentParser.parse_args
+
+    def check(parser, args):
+        parse(parser, args)
+        raise Parsed
+
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", check)
+    guide = (ROOT / "GUIDE.md").read_text(encoding="utf8")
+    anchors = {re.sub(r"[^a-z0-9 -]", "", t.lower()).replace(" ", "-")
+               for t in re.findall(r"^#+ (.*)$", guide, re.M)}
+    recipes = json.loads((ROOT / "docs/recipes.json").read_text(encoding="utf8"))
+    assert len({r[0] for r in recipes}) == len(recipes) >= 12
+    for key, label, title, goal, commands, limit, anchor in recipes:
+        assert anchor in anchors and all([key, label, title, goal, limit])
+        for line in commands.splitlines():
+            tool, *args = shlex.split(line)
+            if tool == "python":
+                assert (ROOT / args[0]).is_file()
+            else:
+                assert tool == "rea-audio"
+                try:
+                    cli.main(args)
+                except Parsed:
+                    continue
+                raise AssertionError(line)
 
 
 def test_published_question_has_a_real_rest():

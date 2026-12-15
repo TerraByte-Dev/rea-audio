@@ -1,0 +1,110 @@
+[
+  [
+    "diff",
+    "Compare exports",
+    "What did the producer add?",
+    "Generate Night Bus and compare the two exports. Play Difference.wav against the mix. Report the offset and strongest change with timestamps.",
+    "python scripts/night_bus.py night\nrea-audio diff night/mix.wav night/bed.wav -o delta",
+    "A different master or encode can leave more than the new part.",
+    "what-changed-between-two-recordings"
+  ],
+  [
+    "restore",
+    "Repair a take",
+    "Can you take out the buzz?",
+    "Generate Night Bus and repair its noisy keys. Check repairs.json, then audition Restored.wav and Removed.wav for lost notes.",
+    "python scripts/night_bus.py night\nrea-audio restore night/noisy.wav -o clean",
+    "Targets steady hum, DC and isolated clicks. Drifting noise can survive.",
+    "repair-an-existing-recording"
+  ],
+  [
+    "kit",
+    "Sample a loop",
+    "Can I play those drums?",
+    "Cut the supplied break into four pads and write a new groove. If no file is attached, generate Pocket Break. Show me the slice times, Pads.html, Kit.sfz and Pattern.mid.",
+    "python scripts/pocket_break.py break.wav\nrea-audio kit break.wav --pads 4 --bpm 120 -o pads",
+    "The pattern is new. Other sounds in the same slice can bleed through.",
+    "pull-a-kit-out-of-a-loop"
+  ],
+  [
+    "run",
+    "Analyze a song",
+    "Why does the drop hit?",
+    "Inspect my local song. Use AUDIO.md to compare the eight bars around the drop. Give timestamps, mark inferred notes and open studio.html so I can check by ear.",
+    "rea-audio run song.wav --quick --playable",
+    "Quick analysis assumes steady 4/4. Check the grid before trusting note positions.",
+    "try-a-song-without-model-downloads"
+  ],
+  [
+    "trace",
+    "Trace a riff",
+    "Where does this phrase come back?",
+    "Search my song for the attached riff. Give the strongest matches, possible key shifts and short listening windows.",
+    "rea-audio trace riff.wav --in song.wav -o matches",
+    "Repeated accompaniment can fool the search. Listen to each match.",
+    "find-a-riff-in-a-recording"
+  ],
+  [
+    "map",
+    "Search field tapes",
+    "Find that same knock in another take.",
+    "Index both takes. Use the sound at 12 seconds in the first to rank candidates in the second. Let me audition the best three.",
+    "rea-audio map one.wav two.wav --window 0.4 -o sounds\nrea-audio neighbors sounds --at 12 --source 0 --other",
+    "Acoustic similarity cannot prove two sounds have the same source.",
+    "give-an-agent-a-recording"
+  ],
+  [
+    "native",
+    "Rebuild in LMMS",
+    "Let me change the hook.",
+    "Make an editable arrangement from my recording. Fit native LMMS synths, then open standalone/keyboard.mmp and test Lead.xpf in a blank project. Compare the dry solo to the same phrase in the source.",
+    "rea-audio run song.wav --quick --playable\nrea-audio native out/song-quick\nrea-audio standalone out/song-quick",
+    "LMMS is required during fitting. The native mix uses automated EQ. Standalone presets carry no master automation or samples.",
+    "take-the-sound-to-a-blank-lmms-project"
+  ],
+  [
+    "picture",
+    "Score a cut",
+    "Can the answer land after a real pause?",
+    "Render the bundled six-second question. Show me the silence in the waveform, then move the answer in a copy of the cue sheet. Keep both MIDI takes.",
+    "rea-audio picture examples/question.json -o answer",
+    "Supply note events or frame cues. The tool does not choose cuts for you.",
+    "score-individual-actions"
+  ],
+  [
+    "isolate",
+    "Extract dialogue",
+    "Can you pull speech from this one mix?",
+    "Estimate dialogue from my local mix. Audition it against the remainder and mark spots where music leaked. Check the Bandit setup first.",
+    "rea-audio isolate mix.wav -o dialogue",
+    "Requires the optional model for this method. A voice-like artifact is not evidence of words.",
+    "can-you-pull-speech-out-of-a-single-recording"
+  ],
+  [
+    "voice",
+    "Convert a voice",
+    "Reuse my vocal tone on another take.",
+    "Use only my authorized reference and performance. Compare two strengths and save a reusable bank. Keep all outputs private and label the conversions.",
+    "rea-audio voice line.wav --reference reading.wav --strength 1 0.55 -o first",
+    "Requires optional voice models. This converts a recorded performance and may alter diction.",
+    "convert-a-performance-with-a-reusable-voice-bank"
+  ],
+  [
+    "flip",
+    "Build a band",
+    "Can one sound play every part?",
+    "Build a band from my own short sound or the bundled meow. Show me the source fragments, solo the bass and save the score so I can swap the sound.",
+    "rea-audio flip examples/one-meow/meow.mp3 -o band",
+    "The sampler plays written notes. The recording supplies the instrument.",
+    "one-meow-made-every-sound-in-this-beat"
+  ],
+  [
+    "cats",
+    "Make a quiz",
+    "Turn a MIDI file into a guessing game.",
+    "Use the bundled Bells score to make a vertical song quiz. Show me the reveal time and check the audio in the exported video.",
+    "rea-audio cats examples/one-meow/scores/bells.mid --title \"Jingle Bells\" --artist \"J. Pierpont\" --vertical --round 2 -o holiday",
+    "Use cleared material. A different instrument does not clear a composition.",
+    "can-you-name-the-song-from-one-sound"
+  ]
+]

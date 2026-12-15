@@ -11,7 +11,7 @@ This example needs no model weights.
 
 ```sh
 uv run --python 3.11 python scripts/pocket_break.py break.wav
-uv run --python 3.11 rea-audio kit break.wav --pads 4 --bpm 128 -o pads
+uv run --python 3.11 rea-audio kit break.wav --pads 4 --bpm 120 -o pads
 ```
 
 Open **pads/Pads.html** or [play the published pads](https://terrabyte-dev.github.io/rea-audio/Pads.html). Tap 1–4 to audition the slices. Change steps in the two-bar
