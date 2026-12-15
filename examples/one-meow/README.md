@@ -1,6 +1,6 @@
 # One Meow
 
-**[Download the offline instrument](../../docs/One-Meow.html)** and open the HTML
+**[Play the instrument](https://terrabyte-dev.github.io/rea-audio/One-Meow.html)** or open the local `docs/One-Meow.html`
 file in a browser. Click the band to play. Solo Bass, press **Fragment → instrument**,
 then try the six instrument keys on your keyboard. The download inside the page
 includes MIDI, WAVs, SFZ instruments and the manifest. No server or login is needed.
@@ -30,7 +30,7 @@ the note events. The bright range under each close-up is taken from the input.
 The sampler estimates a local pitch around 596 Hz and selects the slices.
 The 128 BPM score, effects recipes and pixel art were written for this example.
 The clip supplies all the sound. This is creative resampling. For native LMMS
-synthesis from a song, see [remix](../../README.md#make-an-editable-lmms-cover-from-one-recording).
+synthesis from a song, see [remix](../../GUIDE.md#make-an-editable-lmms-cover-from-one-recording).
 
 ## Reproduce it
 

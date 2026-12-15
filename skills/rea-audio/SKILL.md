@@ -1,6 +1,6 @@
 ---
 name: rea-audio
-description: Reverse-engineer and transform audio for open-ended projects. Catify a song, make One Meow or an animated cat band quiz, analyze recordings, build instruments and beats from one sound, search across files, repair audio, convert a voice with a reference, trace melodies or explain songs, speech, broadcasts and sound effects. Use for sound design, voice banks, recording character, arrangements, MIDI, LMMS and custom exports or integrations. Local files and supported web links for breakdowns. Reply in the user's language.
+description: Reverse-engineer and transform audio for open-ended projects. Analyze recordings, score actions in a video, build instruments and beats from one sound, search across files, repair audio, convert a voice with a reference, trace melodies or explain songs, speech, broadcasts and sound effects. Use for sound design, voice banks, recording character, arrangements, MIDI, LMMS and custom exports or integrations. Also supports catifying a song, One Meow and animated cat band quizzes. Local files and supported web links for breakdowns. Reply in the user's language.
 ---
 
 # rea-audio: reverse-engineer any audio
@@ -15,6 +15,9 @@ make the decisive comparison easy to play.
 For a reusable drum kit, try `rea-audio kit drums.wav --pads 4 -o pads`. Check
 `Pads.html` and the source times in `kit.json` against the input. Deliver the SFZ,
 one-shots and MIDI together. The two-bar pattern is new and slices may contain bleed.
+For timed actions in a video use [music for a cut](references/picture.md).
+Pass a Studio cue sheet or write the notes directly. Listen with the picture,
+protect the meaningful sounds and compare the encoded result at matched volume.
 For a four-scene film use `rea-audio score --style pocket --take 6 --seconds 16 -o cue`
 with FluidSynth and a SoundFont. Keep real product sound when it is the subject.
 For a distinctive musical motif try `--hook chime.wav --root-note 72` with one

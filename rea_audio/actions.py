@@ -37,6 +37,11 @@ def _action(args):
 
             _check_out_root(args.out.absolute().parent)
             report = episode.write(args)
+        elif args.cmd == "picture":
+            from . import picture
+
+            _check_out_root(args.out.absolute().parent)
+            report = picture.write(args.sheet, args.out, args.video, args.action, args.replace)
         elif args.cmd == "score":
             from . import score
 
@@ -135,6 +140,13 @@ def register(sub):
     p.add_argument("--offset-samples", type=int, help="override alignment in 44100 Hz samples, positive if B starts with extra audio")
     p.add_argument("--at", type=float, help="start the player excerpt here in A, seconds (default near largest change)")
     p.add_argument("-o", "--out", type=Path, required=True, help="new directory for WAV, JSON and offline listening test")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("picture", help="play a timed cue sheet or Studio motion cues as editable music")
+    p.add_argument("sheet", type=Path, help="local JSON with events or motion.cues.v1")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for MIDI, stems and evidence")
+    p.add_argument("--video", type=Path, help="H.264 picture, keep existing sound by default")
+    p.add_argument("--action", type=Path, help="optional aligned action or dialogue track")
+    p.add_argument("--replace", action="store_true", help="omit the prior soundtrack in the comparison copy")
     p.set_defaults(fn=_action)
     p = sub.add_parser("score", help="write an editable four-scene score to picture with optional speech ducking")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for MIDI, audio and timing")
@@ -311,6 +323,10 @@ def register(sub):
                 commands=visible,
                 detail="rea-audio tools COMMAND",
                 examples=[
+                    "run song.wav --quick --playable",
+                    "restore old-take.wav -o restored",
+                    "diff first.wav second.wav -o changes",
+                    "picture examples/question.json -o answer",
                     "cats",
                     "cats song.wav --title Hook -o my-cats",
                     'episode meow.wav --score hook.mid --title "My song" --artist "My band" -o quiz',
