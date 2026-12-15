@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{TITLE}} · rea-audio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f3f3ef;background:#13151b;font:16px/1.5 system-ui,sans-serif}
+main{width:min(940px,92%);margin:4vh auto;padding-bottom:4rem}
+header,.line,.transport,.switch{display:flex;align-items:center;gap:12px;justify-content:space-between}
+header{border-bottom:1px solid #373942;padding-bottom:18px}
+.brand{font-size:20px;letter-spacing:-.8px;font-weight:750}i{color:#c1f8ad;font-style:normal}
+small,.line,output{color:#bbbec9;font:13px/1.5 ui-monospace,Consolas,monospace}
+h1{font-size:clamp(24px,5vw,46px);letter-spacing:-.04em;line-height:1.15;margin:36px 0 12px;overflow-wrap:anywhere}
+h2{font-size:21px;letter-spacing:-.03em;margin-top:36px}p{color:#b5bac6;margin:8px 0 18px}
+button{color:inherit;background:#272b34;border:1px solid #404351;border-radius:10px;cursor:pointer;padding:11px 16px;font:inherit}
+button:hover{border-color:#c9cbd3}button:focus-visible,input:focus-visible{outline:3px solid #ffd8a5}
+button[aria-pressed=true],#play{background:#c1f8ad;color:#192418;border-color:transparent}
+.switch{margin:24px 0;align-items:stretch}.switch button{flex:1;text-align:left;font-weight:620}
+kbd{font:13px monospace;display:inline-block;padding:0 5px;border:1px solid;border-radius:4px;opacity:.75;margin-right:8px}
+.deck{padding:clamp(14px,3vw,28px);border-radius:18px;background:#1c1f27;border:1px solid #393c46}
+.transport{justify-content:flex-start;flex-wrap:wrap;margin-top:16px}.transport output{margin-left:auto}
+#play{min-width:95px;font-weight:700}#loop[aria-pressed=true]{background:#d4c5ff}
+canvas{display:block;width:100%;height:116px;cursor:pointer}input{width:100%;margin:0;accent-color:#c1f8ad;cursor:pointer}
+#map{display:flex;gap:3px;margin:12px 0 5px;height:70px}
+#map button{flex:1;border:0;border-radius:4px;padding:0;min-width:1px;background:#383a45;display:flex;align-items:flex-end}
+#map span{display:block;width:100%;background:#bcaafa;border-radius:4px}
+#map button:hover span,#map button.active span{background:#ffbc89}
+#quick{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 4px}#quick button{font-size:14px}
+table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;text-align:right}
+td,th{padding:12px 6px;border-bottom:1px solid #393c46}td:first-child,th:first-child{text-align:left}
+th{font-size:14px;color:#b5bac6;font-weight:500}a{color:#c1f8ad;text-underline-offset:4px}
+#downloads{display:flex;flex-wrap:wrap;gap:18px;margin-top:20px}
+@media(max-width:600px){.switch{gap:6px}.switch button{padding:10px;font-size:14px}kbd{display:none}
+table{font-size:13px}th{font-size:12px}.line,output,small{font-size:11px}.transport output{width:100%}}
+</style>
+<main>
+<header><div class="brand"><i>▥</i> rea-audio</div><small>LMMS / Listening room</small></header>
+<h1>{{TITLE}}</h1>
+<p>Switch tracks as the music plays. The volume is matched across the full recording.</p>
+<div class="switch" id="switch" role="group" aria-label="Version"></div>
+<div class="deck">
+<div class="line"><span id="version">Original</span><span id="level"></span></div>
+<canvas id="wave" aria-hidden="true"></canvas>
+<input aria-label="Song position" id="seek" type="range" min="0" step=".01" value="0">
+<div class="transport"><button id="play">Play</button><button id="loop" aria-pressed="false">Loop 5 s</button>
+<output id="time"></output></div>
+</div>
+<h2>Where they differ</h2>
+<p id="caption"></p>
+<div id="map" aria-label="Spectral error by passage"></div>
+<div class="line"><span>0:00</span><span id="focus"></span><span id="duration"></span></div>
+<div id="quick"></div>
+<h2>Full mix</h2>
+<table><thead><tr><th>Version</th><th>Band error</th><th>Onset F1</th><th>Level r</th><th>Clipped</th></tr></thead><tbody></tbody></table>
+<p>Lower band error means a closer frequency balance over time. Onset F1 measures how often attacks coincide within 30 ms. Level r tracks how closely the volume rises and falls. Both approach 1 for a close match. These measurements can miss wrong notes and changes in tone.</p>
+<p id="parts"></p>
+<div id="downloads"><a href="comparison.wav">A/B excerpts</a><a href="comparison.json">Measurements</a></div>
+</main>
+<script>
+const data={{DATA}};
+const $=id=>document.getElementById(id), keys=Object.keys(data.versions), names={source:'Original',project:'LMMS project',spectral:'Spectral rebuild'};
+const duration=data.seconds, clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+let ctx, buffers, gains, nodes=[], selected=0, pos=0, start, playing=false, loop=null, loading=false;
+const last=keys.length-1, rows=data.versions[keys[last]].windows, colors=['#c1f8ad','#bad6ff','#ccbaff'];
+const time=()=>playing?(loop===null?ctx.currentTime-start:loop+(ctx.currentTime-start-loop)%(Math.min(5,duration-loop))):pos;
+function select(i){
+ selected=i;
+ [...$('switch').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ $('version').textContent=names[keys[i]];
+ if(gains)gains.forEach((g,j)=>g.gain.setTargetAtTime(i===j?1:0,ctx.currentTime,.006));
+ draw();
+}
+function stop(){nodes.forEach(n=>n.stop());nodes=[];playing=false;$('play').textContent='Play'}
+function begin(){
+ stop();if(pos>=duration)pos=0;
+ const at=ctx.currentTime+.035; start=at-pos;
+ nodes=buffers.map((b,j)=>{
+  const n=ctx.createBufferSource();n.buffer=b;n.connect(gains[j]);
+  if(loop!==null){n.loop=true;n.loopStart=loop;n.loopEnd=Math.min(duration,loop+5)}
+  n.start(at,pos);return n;
+ });
+ playing=true;$('play').textContent='Pause';
+}
+async function toggle(){
+ if(loading)return;
+ if(playing){pos=Math.max(0,time());stop();return}
+ try{
+  if(!buffers){
+   loading=true;$('play').textContent='Loading…';
+   ctx=new AudioContext();await ctx.resume();
+   buffers=await Promise.all(data.audio.map(str=>ctx.decodeAudioData(Uint8Array.from(atob(str),c=>c.charCodeAt(0)).buffer)));
+   gains=buffers.map((_,j)=>{const g=ctx.createGain();g.gain.value=selected===j?1:0;g.connect(ctx.destination);return g});
+   draw();
+  }
+  await ctx.resume();begin();
+ }catch(e){$('play').textContent='Retry';$('version').textContent='Cannot play audio. Open the WAV excerpts below.'}
+ finally{loading=false}
+}
+function seek(t){pos=t;if(loop!==null)loop=Math.min(t,Math.max(0,duration-5));if(playing)begin()}
+function draw(){
+ const el=$('wave'), c=el.getContext('2d');el.width=el.clientWidth*2;el.height=232;
+ const y=buffers?.[selected].getChannelData(0);
+ c.fillStyle=colors[selected];
+ for(let x=0;x<el.width;x+=7){
+  let v=0;
+  if(y){
+   const i=Math.floor(x/el.width*y.length), count=Math.floor(7/el.width*y.length);
+   for(let j=i;j<Math.min(y.length,i+count);j+=Math.max(1,Math.floor(count/512)))v=Math.max(v,Math.abs(y[j]));
+  }else if(data.peaks) v=data.peaks[keys[selected]][Math.floor(x/el.width*data.peaks[keys[selected]].length)];
+  const h=Math.max(2,Math.min(110,v*170));c.fillRect(x,116-h,4,h*2);
+ }
+}
+keys.forEach((key,i)=>{
+ const b=document.createElement('button');b.innerHTML='<kbd>'+(i+1)+'</kbd>'+names[key];b.onclick=()=>select(i);$('switch').append(b);
+ if(i){
+  const r=data.versions[key], tr=document.querySelector('tbody').insertRow();
+  [names[key],r.mel_db+' dB',r.onset_f,r.env_r,r.clipped].forEach(x=>tr.insertCell().textContent=x);
+ }
+});
+$('level').textContent=data.playback_lufs.toFixed(1)+' LUFS';
+$('seek').max=duration;$('duration').textContent=clock(duration);
+$('caption').textContent='Original vs '+names[keys[last]]+'. Taller bars indicate a larger difference. Select a passage to jump to it.';
+const peak=Math.max(.1,...rows.map(r=>r.mel_db));
+rows.forEach(r=>{
+ const b=document.createElement('button');b.title=clock(r.start)+' · '+r.mel_db+' dB';b.setAttribute('aria-label',b.title);
+ b.innerHTML='<span style="height:'+Math.max(4,r.mel_db/peak*100)+'%"></span>';
+ b.style.flexGrow=r.end-r.start;b.onclick=()=>seek(r.start);$('map').append(b);
+});
+data.reel.starts.forEach((t,i)=>{
+ const b=document.createElement('button');b.textContent=['Largest gap','Typical','Closest'][i]+' · '+clock(t);
+ b.onclick=()=>seek(t);$('quick').append(b);
+});
+if(keys.includes('spectral')){
+ const fits=Object.keys(data.changes).filter(k=>data.changes[k].soundfont);
+ const muted=Object.keys(data.changes).filter(k=>data.changes[k].muted_duplicate);
+ $('parts').textContent='New SoundFonts for '+fits.join(', ')+'. '+(muted.length?'Likely doubles muted on '+muted.join(', ')+'. ':'')+'Compare by ear before choosing a version.';
+ const a=document.createElement('a');a.href='spectral.mmp';a.textContent='Editable LMMS rebuild';$('downloads').prepend(a);
+}
+$('seek').oninput=e=>seek(Number(e.target.value));$('play').onclick=toggle;
+$('wave').onclick=e=>seek(duration*e.offsetX/e.currentTarget.clientWidth);
+$('loop').onclick=()=>{pos=Math.max(0,time());loop=loop===null?Math.min(pos,Math.max(0,duration-5)):null;$('loop').setAttribute('aria-pressed',loop!==null);if(playing)begin()};
+document.onkeydown=e=>{if(+e.key>=1&&+e.key<=keys.length)select(+e.key-1);if(e.code==='Space'&&e.target===document.body){e.preventDefault();toggle()}};
+let previous=-1;
+function tick(){
+ const t=Math.max(0,time());if(t>=duration&&playing){stop();pos=0}
+ $('time').textContent=clock(t)+' / '+clock(duration);$('seek').value=t;
+ const i=Math.max(0,rows.findIndex(r=>r.end>t));
+ if(i!==previous){
+  $('focus').textContent=clock(rows[i].start)+' · '+rows[i].mel_db.toFixed(1)+' dB';
+  [...$('map').children].forEach((b,j)=>b.classList.toggle('active',i===j));
+  previous=i;
+ }
+ requestAnimationFrame(tick);
+}
+window.onresize=draw;select(0);tick();
+</script></html>

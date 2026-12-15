@@ -1,0 +1,20 @@
+rea-audio
+Copyright 2026 Tate Wolfgramm (TerraByte-Dev)
+
+The One Meow example uses skymary's "cat meow short", CC0 1.0, from
+https://freesound.org/people/skymary/sounds/412017/ (HQ MP3 preview).
+The arrangement and sound design were created for rea-audio.
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product's design follows rea-video (https://github.com/JuneYaooo/rea-video, commit 601e82b),
+and files marked "modified from rea-video" contain code derived from it. rea-video's notice:
+
+    rea-video
+    Copyright 2026 JuneYaooo
+
+    Licensed under the Apache License, Version 2.0.
+
+Model weights are NOT part of this repository. They are fetched or reused from local caches at run
+time, and each carries its own licence, recorded in rea_audio/capabilities/models.yaml. Several are
+non-commercial (SheetSage2 / MERT: CC BY-NC 4.0). rea-audio as shipped here is for personal study.

@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rea-audio"
+version = "0.1.0"
+description = "Reverse-engineer recordings with an audio CLI and agent skill. Search sounds, repair audio, build playable instruments, convert voices and export measurements, MIDI and DAW projects."
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+license = { text = "Apache-2.0" }
+# This (main) env stays torch-free. After installing it, `rea-audio setup` builds the rest:
+#   - two more environments under REA_AUDIO_HOME for the heavy models (torch + demucs + beat_this
+#     + yt-dlp; torch 2.8 + transformers for SheetSage2), and their weights (rea_audio/setup.py);
+#   - basic-pitch into this env with --no-deps (its own deps pull TensorFlow on Windows; it runs
+#     on onnxruntime here), which is why it is not listed below.
+dependencies = [
+  "numpy>=1.24",
+  "scipy>=1.11",
+  "soundfile>=0.12",
+  "librosa>=0.11",
+  "resampy>=0.4",
+  "mido>=1.3",
+  "pretty_midi>=0.2.10",
+  "mir_eval>=0.7",
+  "onnxruntime>=1.17",
+  "pyloudnorm>=0.1",
+  "Pillow>=9",
+  "PyYAML>=6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.urls]
+Repository = "https://github.com/TerraByte-Dev/rea-audio"
+
+[project.scripts]
+rea-audio = "rea_audio.cli:main"
+
+[tool.setuptools]
+packages = ["rea_audio", "rea_audio.guide", "rea_audio.dsynth", "rea_audio.remake",
+            "rea_audio.lifted", "rea_audio.runners", "rea_audio.capabilities", "rea_audio.show"]
+
+[tool.setuptools.package-dir]
+"rea_audio.guide" = "skills/rea-audio"
+"rea_audio.show" = "examples/one-meow"
+
+[tool.setuptools.package-data]
+rea_audio = ["capabilities/*.yaml", "runners/*.py", "*.html"]
+"rea_audio.guide" = ["SKILL.md", "references/*.md", "references/*.yaml"]
+"rea_audio.show" = ["stage.js", "build.cjs", "meow.mp3"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

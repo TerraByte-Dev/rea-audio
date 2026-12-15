@@ -1,0 +1,1341 @@
+# explain.yaml - plain-language explanations for report.html and the agent's replies.
+#
+# One entry per finding type. Written for someone who is not a musician: the physics or the feel
+# first, the music word second.
+#
+# Fields:
+#   title                  the term as it appears in the report
+#   plain                  what it is, 1-3 sentences
+#   why_it_sounds_that_way the mechanism: why the ear hears it the way it does, 1-3 sentences
+#   tag                    composition | production | performance
+#
+# rea_audio/report.py links every jargon word it prints to one of these keys, and
+# tests/test_report.py fails if a key it uses is missing here.
+
+# ---------------------------------------------------------------- instruments (what the track is made of)
+
+hardstyle:
+  title: Hardstyle
+  plain: >-
+    Electronic dance music at about 150 BPM built on a heavily distorted kick tuned to a note,
+    with loud drops, breakdowns and screech or supersaw leads. The report uses the word only when
+    the tempo, a distorted kick on the beat and at least one drop were all found.
+  why_it_sounds_that_way: >-
+    The distorted kick carries the beat and the bass note at once, so a drop hits as one wall of
+    sound with the leads on top.
+  tag: production
+
+drum_kit:
+  title: Kick, snare, clap, hat
+  plain: >-
+    The parts of a drum kit or drum machine. The kick is the low thump, the snare or clap the
+    sharp crack, the hat the short tick or hiss that keeps time between them.
+  why_it_sounds_that_way: >-
+    Each takes its own band of the spectrum, low for the kick, middle for the snare and clap, top
+    for the hat, so they can all play at once and still be heard apart.
+  tag: production
+
+instrument_sample:
+  title: Sample
+  plain: >-
+    A short recording of one sound, cut out of the song so it can be played again. Here it is the
+    middle of many hits of the same sound, lined up on their start and averaged.
+  why_it_sounds_that_way: >-
+    Every hit of a drum or synth in a song is the same recording replayed, with other parts on top
+    of each copy. Averaging many lined-up copies keeps what they share, the instrument, and
+    cancels what differs.
+  tag: production
+
+synth_patch:
+  title: Synth patch
+  plain: >-
+    The settings of a synthesizer that make one sound: which wave, how its pitch and loudness move,
+    and what filter and distortion it goes through. Here each patch was searched for automatically
+    until its render sounded close to the sample.
+  why_it_sounds_that_way: >-
+    A synth starts from a plain wave and shapes it, so a handful of knobs describe a whole sound.
+    The same knobs exist in FL Studio's 3xOsc, LMMS's TripleOscillator, Vital and Serum, so a patch
+    carries across.
+  tag: production
+
+rebuild_match:
+  title: Rebuild match
+  plain: >-
+    How close the synth rebuild sounds to the extracted sample, from 0 to 1, where 1 is the same
+    tone colour moving the same way over time. About 0.85 is a small difference; about 0.6 is the
+    right shape with clearly different detail. It is not a probability.
+  why_it_sounds_that_way: >-
+    The score compares the two sounds' spectra slice by slice in time, in decibels, and turns the
+    average gap into a number. Layered or heavily processed sounds score low because one simple
+    synth cannot make every layer.
+  tag: production
+
+sfz_kit:
+  title: SFZ kit
+  plain: >-
+    A small text file that tells a sampler which recording to play on which key. kit.sfz puts every
+    extracted sound on its own key, drums on the usual drum-machine keys (kick 36, snare 38, hat 42).
+  why_it_sounds_that_way: >-
+    A free SFZ player such as sfizz turns the samples into one playable instrument, so a MIDI drum
+    part plays the song's own drums. Without one, the WAV files drag straight into FL Studio's
+    channel rack or LMMS's AudioFileProcessor.
+  tag: production
+
+drive:
+  title: Distortion (drive)
+  plain: >-
+    Pushing a sound so hard into an amplifier or clipper that its peaks are flattened. Drive is how
+    hard it is pushed, in dB; a lot of drive turns a smooth wave into something close to a square
+    wave.
+  why_it_sounds_that_way: >-
+    Flattening the peaks adds new overtones above the note, so the sound gets brighter and grittier
+    without its pitch changing. An overdriven electric guitar and a hardstyle kick are both built on
+    heavy drive.
+  tag: production
+
+low_pass:
+  title: Low-pass filter
+  plain: >-
+    A filter that lets the low frequencies through and cuts everything above a set point, the
+    cutoff. A low cutoff makes a sound dark and muffled; a high one leaves it bright.
+  why_it_sounds_that_way: >-
+    Most of a synth's brightness lives in its upper overtones, so cutting them softens the sound
+    without changing its note.
+  tag: production
+
+unison_detune:
+  title: Unison and detune
+  plain: >-
+    Several copies of one oscillator playing the same note, each tuned slightly differently
+    (detuned), a few cents apart. Many detuned saw waves make a supersaw.
+  why_it_sounds_that_way: >-
+    Copies at slightly different pitches drift in and out of step with each other, so the sound
+    shimmers and spreads instead of sitting as one thin line.
+  tag: production
+
+envelope:
+  title: Envelope
+  plain: >-
+    A shape over time that a synth applies to each note's volume (or its pitch, or a filter): how
+    fast it starts, how it falls, what level it holds and how it fades after the note ends.
+  why_it_sounds_that_way: >-
+    The start and end of a sound tell the ear more about what made it than the middle does, so the
+    same wave can read as a pluck, a pad or a drum depending on its envelope.
+  tag: production
+
+glide:
+  title: Glide
+  plain: >-
+    A note that starts at a different pitch and slides into place instead of jumping there. Here it
+    is measured as how far off the note starts, in semitones, and how long the slide takes.
+  why_it_sounds_that_way: >-
+    The ear follows the moving pitch, so a glide makes a synth sound vocal, rubbery or aggressive.
+  tag: production
+
+lead_synth:
+  title: Lead
+  plain: >-
+    The instrument that carries the main tune of a part, in front of the rest. Here a lead is a
+    pitched sound in the synth (other) stem that plays many separate notes.
+  why_it_sounds_that_way: >-
+    The ear follows the clearest moving line, so whatever plays it becomes the part people hum.
+  tag: composition
+
+screech:
+  title: Screech
+  plain: >-
+    A heavily distorted synth lead whose pitch or tone keeps moving, common in hardstyle. Here it
+    is a pitched sound in the synth stem with very dense overtones and a wobbling pitch or
+    brightness.
+  why_it_sounds_that_way: >-
+    Heavy distortion fills the spectrum with overtones and the movement keeps the ear from
+    settling, so it cuts through a loud mix like a shout.
+  tag: production
+
+riser:
+  title: Riser
+  plain: >-
+    A sound that climbs in pitch or brightness, and often in volume, over a few seconds before a
+    big moment such as a drop. Here it is found as a sound whose brightness climbs into the start
+    of a section.
+  why_it_sounds_that_way: >-
+    A rising sound sets up the expectation that something is about to arrive, so the drop that
+    follows feels like the answer.
+  tag: production
+
+sub_bass:
+  title: Sub bass
+  plain: >-
+    The lowest bass, mostly below about 60 Hz, felt in the body as much as heard. It is usually a
+    plain, sine-like wave carrying the bass notes.
+  why_it_sounds_that_way: >-
+    Very low frequencies have few overtones and long wavelengths, so they read as weight and
+    pressure rather than as a clear note on small speakers.
+  tag: production
+
+# ---------------------------------------------------------------- keys and scales
+
+major_key:
+  title: Major key
+  plain: >-
+    A key is a home note plus the set of seven notes the song mostly uses. "G major" means G is
+    home (phrases feel finished when they land on it) and the notes come from the G major scale.
+  why_it_sounds_that_way: >-
+    In a major key the chord on the home note has its middle note 4 half steps above the root. Its
+    three notes vibrate in the ratio 4:5:6, the same pattern as the overtones inside one plucked
+    string, so the ear hears it as settled and bright.
+  tag: composition
+
+minor_key:
+  title: Minor key
+  plain: >-
+    Same idea as a major key (a home note plus seven notes), but the third note above home sits
+    3 half steps up instead of 4. "E minor" means E is home and the notes come from the E minor
+    scale.
+  why_it_sounds_that_way: >-
+    The home chord's notes vibrate in a less tidy ratio (10:12:15) than a major chord's 4:5:6. It
+    is still stable, but darker; that one-half-step difference carries most of the "sad" colour.
+  tag: composition
+
+relative_key_ambiguity:
+  title: Relative keys (same notes, different home)
+  plain: >-
+    Every major key shares all seven notes with one minor key, starting on its 6th note: G major
+    and E minor, C major and A minor. Tools that count which notes are used cannot tell the two
+    apart; only where the music comes to rest can.
+  why_it_sounds_that_way: >-
+    The ear judges every note by its distance from home. Same notes with a different home give a
+    different mood, so a song can drift between the bright and the dark reading of one note set.
+  tag: composition
+
+tuning_offset:
+  title: Tuning offset
+  plain: >-
+    How far the whole track sits from standard tuning (A = 440 Hz), in cents. A cent is 1/100 of a
+    half step, so a few cents is far too small to hear as "out of tune".
+  why_it_sounds_that_way: >-
+    Small offsets come from instruments tuned to each other instead of to a tuner, tape or
+    playback speed, or a choice of tuning. The analysis corrects for it before naming any notes,
+    otherwise notes near the boundary get misread.
+  tag: production
+
+# ---------------------------------------------------------------- chords
+
+chord:
+  title: Chord
+  plain: >-
+    Three or more notes played together. The basic chord stacks every other note of the scale:
+    a root, the note a third above it, and the note a fifth above.
+  why_it_sounds_that_way: >-
+    Notes whose frequencies form simple ratios blend into one sound; the chord's quality (major,
+    minor, diminished) is set by whether the gaps are 4+3, 3+4 or 3+3 half steps.
+  tag: composition
+
+chord_progression:
+  title: Chord progression
+  plain: >-
+    The order the chords come in. Most songs reuse a few short orders (loops) and change them
+    between sections to change the mood.
+  why_it_sounds_that_way: >-
+    Each chord has a pull toward or away from the home chord. A progression is a chain of small
+    tensions and releases, and the ear follows it the way it follows a sentence.
+  tag: composition
+
+chord_loop:
+  title: Chord loop
+  plain: >-
+    A short chord order that repeats over and over under a section, often 2 to 4 chords long.
+  why_it_sounds_that_way: >-
+    Repetition makes the harmony predictable, which frees attention for the melody and the beat.
+    Changing the loop is one of the main ways a song tells you a new section has started.
+  tag: composition
+
+roman_numerals:
+  title: Roman numerals (I, IV, V, vi ...)
+  plain: >-
+    A way to name chords by their position in the key instead of by letter: I is the chord on the
+    home note, V the chord on the 5th note, and so on. Uppercase = major chord, lowercase = minor,
+    a small circle = diminished.
+  why_it_sounds_that_way: >-
+    The pull of a chord depends on its distance from home, not on its letter name. Numbering by
+    position lets one progression be described in every key at once, which is why I-V-vi-IV
+    sounds "the same" in any key.
+  tag: composition
+
+I_V_vi_IV:
+  title: I-V-vi-IV (the "four chords" loop)
+  plain: >-
+    Home chord, then the chord on the 5th, then the minor chord on the 6th, then the chord on the
+    4th. In G major that is G, D, Em, C. It powers a huge share of pop songs.
+  why_it_sounds_that_way: >-
+    It moves away from home (V), dips into the one sad chord (vi), then leans back toward home (IV)
+    without ever fully stopping, so it loops forever without feeling finished.
+  tag: composition
+
+ii_V_I:
+  title: ii-V-I
+  plain: >-
+    The minor chord on the 2nd note, then the chord on the 5th, then home. In G major: Am, D, G.
+    It is the core move of jazz and the standard way to land a section.
+  why_it_sounds_that_way: >-
+    The V chord holds the leading tone (the note a half step below home) and a tritone, the most
+    unstable gap in the scale. Both resolve inward by a half step into the home chord: tension,
+    then release.
+  tag: composition
+
+borrowed_chord:
+  title: Borrowed chord
+  plain: >-
+    A chord taken from the minor version of the key (or the major version, in a minor song). The
+    common one is iv in a major key: in G major the C chord turns into C minor.
+  why_it_sounds_that_way: >-
+    C minor brings in E-flat, a note outside G major that sits a half step above D and sinks
+    down to it. That sinking half step is the bittersweet "sigh" people hear in borrowed chords.
+  tag: composition
+
+flat_VII:
+  title: The flat-seven chord (bVII)
+  plain: >-
+    A major chord built a whole step below home, from outside the key: F in G major. It is a
+    borrowed chord, common in rock and in songs that want to sound open rather than polished.
+  why_it_sounds_that_way: >-
+    It swaps the key's leading tone (the note that pulls hard into home) for a note a half step
+    lower, so the return home feels like a broad step instead of a tight resolution.
+  tag: composition
+
+secondary_dominant:
+  title: Secondary dominant
+  plain: >-
+    A major chord that does to another chord what V does to home: it points at it. In G major,
+    B major points at E minor (it is "V of vi").
+  why_it_sounds_that_way: >-
+    B major contains D-sharp, a note outside the key that sits a half step below E. That half step
+    leans hard into E, so the ear expects E minor next and gets a small jolt of extra pull.
+  tag: composition
+
+diminished_passing:
+  title: Diminished passing chord
+  plain: >-
+    A short, tense chord used as a stepping stone between two steadier chords. It is built from
+    two small gaps (3 + 3 half steps).
+  why_it_sounds_that_way: >-
+    The outer notes of a diminished chord are a tritone apart, the most unstable gap there is, so
+    it never sounds like a place to stop. It pulls the bass or the top note by a half step into
+    the next chord.
+  tag: composition
+
+seventh_chord:
+  title: Seventh chord (7, m7, maj7)
+  plain: >-
+    A basic three-note chord with one more note on top, a seventh above the root: Am7 is A, C, E
+    plus G. They add colour without changing what the chord does.
+  why_it_sounds_that_way: >-
+    The extra note forms a slightly rubbing gap with the root. m7 and maj7 chords sound softer and
+    jazzier than plain three-note chords; a plain "7" on the V chord adds the tritone that pulls home.
+  tag: composition
+
+sus_chord:
+  title: Suspended chord (sus)
+  plain: >-
+    A chord whose middle note (the third) is replaced by the note just above it (sus4) or below it
+    (sus2). Dsus4 is D, G, A instead of D, F-sharp, A.
+  why_it_sounds_that_way: >-
+    Without the third, the chord is neither major nor minor. It sounds open and unfinished, and
+    it usually resolves by moving that note to the third: Dsus4 then D.
+  tag: composition
+
+slash_chord:
+  title: Slash chord (G/B)
+  plain: >-
+    A chord with a note other than its root in the bass. G/B means "a G chord with B as the lowest
+    note".
+  why_it_sounds_that_way: >-
+    It lets the bass walk in small steps instead of jumping: C, then G/B, then Am gives a bass line
+    falling C, B, A while the chords on top move freely. The ear follows that smooth line.
+  tag: composition
+
+chord_reader_agreement:
+  title: Chord reader agreement
+  plain: >-
+    Two independent readers name the chords: SheetSage2 (a model that listens like a transcriber)
+    and a chroma template match (which notes are loudest). "Full" means they name the same chord,
+    "root" means they agree on the bottom note only.
+  why_it_sounds_that_way: >-
+    Where both agree, the chord is very likely right. Where they disagree, the chord is often a
+    richer one (a seventh, a sus, an inversion) or the band is playing passing notes over it, so
+    those chords are marked unconfirmed.
+  tag: composition
+
+cosine_score:
+  title: Match score (not a probability)
+  plain: >-
+    How closely the notes heard in a stretch match a chord's ideal note pattern, from 0 to 1. A
+    0.80 does not mean "80% likely"; neighbouring chords that share notes always score high too.
+  why_it_sounds_that_way: >-
+    C major and A minor share two of their three notes, so a stretch of C major also matches A
+    minor fairly well. The score ranks candidates; it is not a chance of being right.
+  tag: composition
+
+tonality_gate:
+  title: Tonality check
+  plain: >-
+    Before naming chords in a section, the tool checks whether there is enough clear pitched sound
+    to have chords at all. Sections that fail get no chords and are called rhythm and texture.
+  why_it_sounds_that_way: >-
+    Noise, distorted drums and sound effects spread energy across every note at once. Any chord
+    named there would be made up, so the report says so instead.
+  tag: composition
+
+chords_key_reader:
+  title: The chords as a key reader
+  plain: >-
+    A third way to find the key: add up the notes of every chord, weighted by how long each is
+    held, and look at which chord opens the song, which closes it and which is held longest.
+  why_it_sounds_that_way: >-
+    The home chord is where music comes to rest, so it tends to start, end and fill the most time.
+    A note count of the whole mix can be fooled by a loud bass note or a drone; the chords show
+    where the music actually settles.
+  tag: composition
+
+key_reader_disagreement:
+  title: Key readers disagree
+  plain: >-
+    Three readers name the key: a count of every note in the mix, the SheetSage2 model, and the
+    chords themselves. When they name different keys, the report shows all three and says which
+    one it used.
+  why_it_sounds_that_way: >-
+    Many songs sit between two keys that share most of their notes, or put a different note in the
+    bass than in the tune. Each reader hears a different part of that, so a split vote is a real
+    sign the home note is open to argument.
+  tag: composition
+
+# ---------------------------------------------------------------- time and rhythm
+
+tempo_bpm:
+  title: Tempo (BPM)
+  plain: >-
+    How fast the beat goes, in beats per minute. 120 BPM is two beats per second; 190 BPM is just
+    over three.
+  why_it_sounds_that_way: >-
+    The beat is the steady tick you would tap your foot to. Faster tempos feel urgent and
+    energetic, slower ones heavy or relaxed.
+  tag: performance
+
+tempo_map:
+  title: Tempo map
+  plain: >-
+    The tempo measured bar by bar instead of as one number. A band without a click track drifts a
+    little; a song made on a computer usually holds one exact tempo.
+  why_it_sounds_that_way: >-
+    Small speed-ups into a chorus and slow-downs at the end are part of a human performance. The
+    MIDI files carry this map so they line up with the original audio.
+  tag: performance
+
+half_double_time:
+  title: Half time / double time
+  plain: >-
+    The same song can be counted at two speeds, one twice the other: 190 or 95 BPM. Both are
+    correct; they are two levels of the same pulse.
+  why_it_sounds_that_way: >-
+    Listeners tap at whatever level feels natural. A snare on every other count makes people feel
+    the slower one; busy hi-hats make them feel the faster one.
+  tag: performance
+
+bar_and_beat:
+  title: Bar, beat, downbeat
+  plain: >-
+    The beat is the steady tick. A bar (measure) is a group of beats, usually 4. The downbeat is
+    beat 1 of each bar, the strongest one.
+  why_it_sounds_that_way: >-
+    The ear groups even ticks into larger units automatically, which is why chord changes and new
+    sections almost always land on a downbeat.
+  tag: performance
+
+meter_4_4:
+  title: Meter 4/4
+  plain: >-
+    Beats grouped in fours, counted 1 2 3 4, with 1 strongest and 3 a little strong. Most pop,
+    rock and dance music is in 4/4.
+  why_it_sounds_that_way: >-
+    Four is two groups of two, the simplest repeating grouping, so the body locks onto it easily.
+    3/4 (a waltz) and 6/8 (a lilt) feel different because the strong beats come at different spots.
+  tag: performance
+
+pickup:
+  title: Pickup
+  plain: >-
+    Sound before the first full bar: a note or a count-in that leads into beat 1.
+  why_it_sounds_that_way: >-
+    A pickup builds a tiny bit of expectation so beat 1 lands with weight. In the MIDI files it gets
+    its own short bar so song bar 1 starts on a DAW bar line.
+  tag: performance
+
+swing:
+  title: Swing
+  plain: >-
+    How far the in-between note of each beat is pushed late. 0.50 means exactly halfway (straight);
+    0.67 means two-thirds of the way (full triplet swing, like jazz or a shuffle).
+  why_it_sounds_that_way: >-
+    Delaying every second note makes pairs of notes feel long-short instead of even, which gives a
+    bounce or lilt. A little swing reads as "human" even when you cannot name it.
+  tag: performance
+
+groove_ms:
+  title: Groove (timing spread)
+  plain: >-
+    The typical distance, in milliseconds, between where hits land and the measured beat grid.
+  why_it_sounds_that_way: >-
+    Very small numbers (under about 10 ms) point to hits locked to a grid, as in programmed or
+    heavily edited music; larger numbers point to looser human timing, or to a beat that drifts.
+    It measures feel; it does not prove how the track was recorded.
+  tag: performance
+
+four_on_the_floor:
+  title: Four on the floor
+  plain: >-
+    A kick drum on every beat: boom, boom, boom, boom. The engine of disco, house and most club
+    music.
+  why_it_sounds_that_way: >-
+    A low thump on every single beat is the simplest possible pulse, so bodies lock onto it
+    instantly; everything else can get busy on top of it without losing the dance.
+  tag: performance
+
+backbeat:
+  title: Backbeat
+  plain: >-
+    The snare (the sharp crack) on beats 2 and 4 instead of 1 and 3. Almost all rock and pop uses it.
+  why_it_sounds_that_way: >-
+    The kick takes the strong beats and the snare answers on the weak ones, so the emphasis
+    alternates low-high-low-high. Accents on the "weak" beats give the push that makes people clap
+    on 2 and 4.
+  tag: performance
+
+# ---------------------------------------------------------------- form
+
+intro:
+  title: Intro
+  plain: >-
+    The opening before the main part of the song, often thinner (fewer instruments) and without
+    the lead vocal.
+  why_it_sounds_that_way: >-
+    It sets the tempo, key and sound so the listener is oriented before the story starts.
+  tag: composition
+
+verse:
+  title: Verse
+  plain: >-
+    The part where the story moves forward: the same music each time with new words.
+  why_it_sounds_that_way: >-
+    Verses usually sit lower in energy than the chorus, so the chorus has somewhere to rise to.
+  tag: composition
+
+pre_chorus:
+  title: Pre-chorus
+  plain: >-
+    A short section between verse and chorus that builds tension, often with new chords that end
+    on the V chord (the one that pulls home).
+  why_it_sounds_that_way: >-
+    Ending on V leaves the harmony hanging, so the chorus's return to the home chord feels like
+    an arrival.
+  tag: composition
+
+chorus:
+  title: Chorus
+  plain: >-
+    The hook: the part with the same words every time, usually the loudest and fullest, and the
+    one people remember.
+  why_it_sounds_that_way: >-
+    More instruments, higher melody and a return to the home chord all at once make it feel like
+    the peak each time it comes around.
+  tag: composition
+
+bridge:
+  title: Bridge
+  plain: >-
+    A contrasting section, usually once and late in the song, with chords or a melody not heard
+    before.
+  why_it_sounds_that_way: >-
+    After two rounds of verse and chorus the ear has learned the pattern; breaking it makes the
+    last chorus feel fresh again.
+  tag: composition
+
+interlude:
+  title: Interlude
+  plain: >-
+    An instrumental passage between sung parts, often over the verse or intro chords.
+  why_it_sounds_that_way: >-
+    Taking the voice out gives the listener a breather and resets attention before the next
+    section.
+  tag: composition
+
+instrumental:
+  title: Instrumental section
+  plain: >-
+    A section with no lead vocal, carried by the instruments.
+  why_it_sounds_that_way: >-
+    With the voice gone, attention moves to the groove and the sounds, which changes the energy
+    without changing the tempo.
+  tag: composition
+
+solo:
+  title: Solo
+  plain: >-
+    A section where one instrument takes the lead melody, often improvised.
+  why_it_sounds_that_way: >-
+    One voice standing out over the band gives a moment of display and release before the song
+    returns.
+  tag: performance
+
+outro:
+  title: Outro
+  plain: >-
+    The ending after the last main section: a fade, a repeated loop, or a final hit.
+  why_it_sounds_that_way: >-
+    It winds energy down or lands it on the home chord so the song feels finished.
+  tag: composition
+
+build:
+  title: Build
+  plain: >-
+    A rise in energy that sets up a big moment: rising synths, drum rolls that get faster, filters
+    opening up.
+  why_it_sounds_that_way: >-
+    The ear tracks rising pitch, rising loudness and faster repetition as growing tension, and
+    expects it to break.
+  tag: production
+
+drop:
+  title: Drop
+  plain: >-
+    The moment the full band or the bass and kick arrive at once after a quieter part, and the
+    loud section that follows. Here it is measured: the mix gets several dB louder at a section
+    boundary, and a section that is loud, bass-led and has no vocals after it is named a drop.
+  why_it_sounds_that_way: >-
+    Contrast does the work: the quieter the moment before, the bigger the hit feels. A sudden jump
+    in low-end energy is felt in the body, not just heard.
+  tag: production
+
+lift:
+  title: Lift
+  plain: >-
+    A section boundary where the mix gets noticeably louder (a few dB), without the full impact of
+    a drop.
+  why_it_sounds_that_way: >-
+    Adding instruments or playing harder raises energy step by step, so the song keeps climbing.
+  tag: production
+
+breakdown:
+  title: Breakdown
+  plain: >-
+    A section where instruments drop out and the energy falls, often the drums.
+  why_it_sounds_that_way: >-
+    Taking things away resets the ear, so whatever comes back afterwards hits harder.
+  tag: production
+
+dip:
+  title: Dip
+  plain: >-
+    A section boundary where the mix gets a little quieter (a few dB), smaller than a breakdown.
+  why_it_sounds_that_way: >-
+    A small drop in level gives the next rise somewhere to start from.
+  tag: production
+
+pattern_letters:
+  title: Pattern letters (A, B, C ...)
+  plain: >-
+    Sections with the same letter have the same chords and pitch content, measured by comparing
+    the notes bar by bar, whatever the section is called. Two choruses marked E are the same music.
+  why_it_sounds_that_way: >-
+    Songs are built from a few blocks of music reused in a new order. The letters show the blocks;
+    the names (verse, chorus) are a separate, less certain reading.
+  tag: composition
+
+pattern_inheritance:
+  title: Name taken from the same music
+  plain: >-
+    A section with no name of its own takes the name of an earlier section with the same pattern
+    letter. If B was called the drop at 0:30, B again at 3:10 is called the drop too.
+  why_it_sounds_that_way: >-
+    Same notes, same chords, same blocks of sound: a listener hears the return of a part they
+    already know, so it gets the same name.
+  tag: composition
+
+energy_split:
+  title: Energy split
+  plain: >-
+    A long section cut in two where the loudness jumps sharply inside it. The new part gets a name
+    from a rule (drop, breakdown) or the neutral word section.
+  why_it_sounds_that_way: >-
+    A section reader can miss a change that is mostly loudness: the same chords, but the drums and
+    bass cut out or slam in. The ear hears that as a new part even when the notes stay the same.
+  tag: production
+
+energy_curve:
+  title: Energy curve
+  plain: >-
+    How loud the whole mix is in each bar, drawn over time. Peaks are the big moments, valleys the
+    breathers.
+  why_it_sounds_that_way: >-
+    Songs hold attention by alternating tension and release. The curve shows that shape: where the
+    song builds, where it hits, where it pulls back.
+  tag: production
+
+# ---------------------------------------------------------------- stems and remake
+
+stems:
+  title: Stems
+  plain: >-
+    The song split into separate parts (vocals, drums, bass, guitar, piano, other) by a separation
+    model, so each can be heard and measured on its own. "Other" is everything the model could not
+    name: synths, pads, strings, effects.
+  why_it_sounds_that_way: >-
+    The model guesses which sound belongs to which instrument, so some bleed between stems is
+    normal: a little guitar in the vocal stem, a little cymbal in the "other" stem.
+  tag: production
+
+midi:
+  title: MIDI
+  plain: >-
+    Notes stored as instructions (which key, when, how hard), not as sound. Any synth or piano app
+    can play a MIDI file, and you can edit every note.
+  why_it_sounds_that_way: >-
+    The "hear it alone" chords, bass, melody and drums are these MIDI files played on a stock
+    General MIDI sound set, so they sound plain: they show the notes, not the original tone.
+  tag: production
+
+# ---------------------------------------------------------------- mix and master
+
+lufs:
+  title: Loudness (LUFS)
+  plain: >-
+    Average loudness over the whole song, weighted the way ears hear frequencies. Closer to 0 is
+    louder; streaming services play everything at about -14 LUFS.
+  why_it_sounds_that_way: >-
+    A master louder than -14 gets turned down by Spotify and YouTube, so the extra loudness buys
+    nothing there and costs punch. Loud masters squeeze the quiet and loud moments together.
+  tag: production
+
+true_peak:
+  title: True peak (dBTP)
+  plain: >-
+    The highest point the waveform reaches, including between the samples once it is turned back
+    into a smooth signal. 0 dBTP is the ceiling; mastering usually stays at -1 or below.
+  why_it_sounds_that_way: >-
+    Above 0 the signal can clip (flatten and crackle) on playback or when it is converted to MP3
+    or AAC, which is why streaming guidelines ask for headroom.
+  tag: production
+
+lra:
+  title: Loudness range (LRA)
+  plain: >-
+    How much the loudness moves between the quieter and louder parts of the song, in LU (1 LU is
+    1 dB). Heavily compressed pop sits around 3-6; film scores and classical can pass 15.
+  why_it_sounds_that_way: >-
+    A small range keeps the song in your face the whole way through; a large range lets quiet
+    parts breathe and loud parts hit harder.
+  tag: production
+
+crest_factor:
+  title: Crest factor
+  plain: >-
+    The gap in dB between the loudest peaks and the average level. Raw drums can have 18-20 dB;
+    a heavily limited master can be under 10.
+  why_it_sounds_that_way: >-
+    Compression and limiting shave the peaks down toward the average. Less gap = louder and
+    denser but less punchy; more gap = more snap on every hit.
+  tag: production
+
+stereo_width:
+  title: Stereo width
+  plain: >-
+    How different the left and right speakers are. 0 is mono (both the same); higher numbers mean
+    more of the sound is spread to the sides. Correlation 1.0 means the two sides are identical.
+  why_it_sounds_that_way: >-
+    Differences between the ears are how we place sounds left and right. Wide mixes feel big and
+    immersive; too wide and things vanish when the song is played on one speaker.
+  tag: production
+
+mono_bass:
+  title: Mono bass
+  plain: >-
+    The lowest frequencies kept in the centre, identical in both speakers.
+  why_it_sounds_that_way: >-
+    Bass wavelengths are metres long (about 7 m at 50 Hz), so ears can barely tell where they come
+    from anyway. Centred bass hits harder on club systems and survives phones, mono speakers and
+    vinyl cutting.
+  tag: production
+
+spectral_balance:
+  title: Spectral balance
+  plain: >-
+    How the song's energy is split between low, middle and high frequencies (sub, bass, low-mid,
+    mid, presence, air).
+  why_it_sounds_that_way: >-
+    Every genre has a typical shape: club music is heavy in sub and bass, acoustic music sits in
+    the mids. Too much low-mid sounds muddy; too much presence sounds harsh.
+  tag: production
+
+lossy_cutoff:
+  title: Lossy cutoff
+  plain: >-
+    MP3, AAC and streaming encoders throw away the very highest frequencies to save space, leaving
+    a sharp wall in the spectrum, typically between 15 and 20 kHz.
+  why_it_sounds_that_way: >-
+    Most adults cannot hear much above 16 kHz, so the encoder spends its bits lower down. The wall
+    shows the file went through lossy compression, so high-frequency numbers describe the copy,
+    not the original master.
+  tag: production
+
+# ---------------------------------------------------------------- sound design (measured proxies)
+
+kick_pitch_sweep:
+  title: Kick pitch sweep
+  plain: >-
+    Most electronic kicks are one low tone whose pitch falls very fast: it starts high (the punch)
+    and drops within a few hundredths of a second to a low tail (the boom).
+  why_it_sounds_that_way: >-
+    The ear hears the fast fall as the hit itself and the settled low pitch as the body you feel.
+    A higher start or a quicker drop gives a sharper, clickier punch.
+  tag: production
+
+kick_tail_note:
+  title: Kick tail note
+  plain: >-
+    After the hit, a long kick settles on one low pitch, and that pitch is a musical note. In
+    hardstyle the kick is usually tuned so its tail lands on the key's home note.
+  why_it_sounds_that_way: >-
+    A long kick tail is a held bass note. On the home note it locks with the music and doubles as
+    the bass; on another note it rubs against the chords.
+  tag: production
+
+kick_distortion:
+  title: Kick distortion
+  plain: >-
+    How much of the kick's body is extra overtones added by driving it hard (clipping or
+    saturation), as a share of its energy. A clean sine kick scores near 0.
+  why_it_sounds_that_way: >-
+    Distortion adds copies of the tail pitch at 2, 3, 4 and more times its frequency, so the kick
+    is heard on small speakers and sounds harsh and aggressive. Snare and hat sounds left in the
+    drum stem raise this number too, so small values are not conclusive.
+  tag: production
+
+reverse_bass:
+  title: Reverse bass
+  plain: >-
+    The low end between kicks gets louder toward the next kick instead of fading after the last
+    one, like a sound played backwards. A signature hardstyle sound.
+  why_it_sounds_that_way: >-
+    The swell pulls the ear into each kick, so the beat bounces (boom-ba-ba, boom-ba-ba) instead of
+    just thumping. Here it is measured as the share of gaps between kicks where the low band rises
+    by more than 3 dB.
+  tag: production
+
+sidechain_pump:
+  title: Sidechain pump
+  plain: >-
+    The music ducks right after every kick and swells back before the next one, so pads and synths
+    breathe with the beat. It is made with a compressor that the kick switches on.
+  why_it_sounds_that_way: >-
+    The duck clears room so the kick hits harder without the mix getting louder, and the swell
+    gives even a held chord a pulse you feel. Here it is the level of everything except drums,
+    vocals and bass, across one beat, averaged over every beat.
+  tag: production
+
+supersaw:
+  title: Supersaw
+  plain: >-
+    Several saw-wave synths stacked and slightly out of tune with each other. The huge, wide lead
+    of trance, hardstyle and big-room EDM.
+  why_it_sounds_that_way: >-
+    The detuned copies drift in and out of step, smearing every overtone into a shimmering band.
+    The ear hears that as thick and wide, like a choir of synths.
+  tag: production
+
+saw_wave:
+  title: Saw wave
+  plain: >-
+    A synth tone that contains every harmonic, each one a step quieter than the last. Bright and
+    buzzy: the starting sound of most synth leads and basses.
+  why_it_sounds_that_way: >-
+    With all the overtones present there is energy high up where the ear is most sensitive, so it
+    cuts through a busy mix.
+  tag: production
+
+square_wave:
+  title: Square wave
+  plain: >-
+    A synth tone with only the odd harmonics (1, 3, 5, 7 times the base pitch). Hollow and woody,
+    like a clarinet or an old video game.
+  why_it_sounds_that_way: >-
+    The missing even harmonics include the octave above the base pitch, which normally fills the
+    tone in, so what is left sounds hollow.
+  tag: production
+
+sine_wave:
+  title: Sine wave
+  plain: >-
+    The purest tone: one pitch with no harmonics above it, like a whistle or a tuning fork. Sub
+    bass and the tail of most electronic kicks are sine waves.
+  why_it_sounds_that_way: >-
+    With nothing above the base pitch there is nothing bright for the ear to catch, so it sounds
+    smooth and round, and very low sines are felt more than heard.
+  tag: production
+
+# ---------------------------------------------------------------- sound effects and foley
+
+attack:
+  title: Attack
+  plain: >-
+    How long a sound takes to reach its loudest point after it starts. Under about 5 ms is a
+    sharp hit; tens of milliseconds is a softer push or swell.
+  why_it_sounds_that_way: >-
+    The ear judges how hard something was struck mostly from its first few milliseconds. A fast
+    rise reads as a hard, close impact; a slow one as something soft, far away or scraped.
+  tag: production
+
+decay:
+  title: Decay
+  plain: >-
+    How long a sound takes to fade after its peak. Here it is the time to fall 20 dB, which is
+    about a tenth of the peak's level.
+  why_it_sounds_that_way: >-
+    A short decay sounds tight and dry, like a hit on something heavy and damped. A long decay
+    means the material or the room keeps ringing after the hit.
+  tag: production
+
+transient:
+  title: Transient
+  plain: >-
+    The very first burst of a sound, the click or crack in its first few tens of milliseconds,
+    before the body of the sound takes over.
+  why_it_sounds_that_way: >-
+    Transients carry most of the detail that tells the ear what was hit and how hard. Sound
+    designers often build the transient and the body from different sources and stack them.
+  tag: production
+
+spectral_centroid:
+  title: Brightness (spectral centroid)
+  plain: >-
+    The balance point of a sound's energy across pitch, in Hz. A low number means the energy sits
+    low and the sound is dark or dull; a high number means it is bright or hissy.
+  why_it_sounds_that_way: >-
+    The ear hears where most of the energy sits as the sound's colour. Moving the balance point up
+    is what turning up the treble does.
+  tag: production
+
+noisy_vs_tonal:
+  title: Noisy or tonal
+  plain: >-
+    Whether a sound has a clear pitch you could hum (tonal) or is a spread of all pitches at once
+    like hiss, gravel or wind (noisy). Many real sounds are a mix of both.
+  why_it_sounds_that_way: >-
+    A tonal sound puts its energy on a few evenly spaced pitches, which the ear fuses into one
+    note. Noise spreads energy evenly, so no note stands out and it reads as texture.
+  tag: production
+
+rt60:
+  title: Room tail (reverb)
+  plain: >-
+    How long the sound keeps fading after the hit because of the space around it. Measured here
+    as an estimate of the time to fall 60 dB, from how fast the tail drops.
+  why_it_sounds_that_way: >-
+    In a room, the sound bounces off walls and reaches the ear again and again, each time a
+    little later and quieter. A long tail sounds like a big or hard room; none sounds dry and
+    close.
+  tag: production
+
+layered_sound:
+  title: Layered sound
+  plain: >-
+    A sound whose first click is much brighter than the body that follows, which often means it
+    was built by stacking a sharp click on top of a darker sound.
+  why_it_sounds_that_way: >-
+    The bright click gives the ear a clear start and the dark body gives weight. Each layer does
+    one job, which is how many game and film sounds are made.
+  tag: production
+
+recipe_match:
+  title: Recipe and match score
+  plain: >-
+    A recipe is a simple way to rebuild a sound from filtered noise, a tone and a volume shape,
+    worked out from the measurements. The match score compares the recipe's render with the
+    original, from 0 to 1 (1 is the same tone colour); it is not a probability.
+  why_it_sounds_that_way: >-
+    Real sounds are often layered and processed, so a one-layer recipe gets the broad colour and
+    shape but not every detail. A low score means the recipe is only a starting point.
+  tag: production
+
+event_family:
+  title: Sound family
+  plain: >-
+    A group of events in the clip that have nearly the same tone colour and length, so they are
+    probably the same kind of sound repeated, like steps on the same surface. Each family gets a
+    letter.
+  why_it_sounds_that_way: >-
+    Repeated sounds are rarely identical, but their colour and length stay close. Grouping them
+    shows how many different sounds the clip is really made of.
+  tag: production
+
+bandit_split:
+  title: Speech, music and effects split
+  plain: >-
+    A separation model (BandIt) splits the clip into three tracks: speech, music and sound
+    effects. The share is how much of the clip's sound landed in each.
+  why_it_sounds_that_way: >-
+    Film and game audio is usually mixed from those three layers. Pulling them apart lets the
+    sound effects be measured without talking or music on top.
+  tag: production
+
+# ---------------------------------------------------------------- honesty
+
+measured:
+  title: Measured
+  plain: >-
+    A number computed directly from the audio, like loudness or tempo from detected beats. Shown
+    bare, without a mark.
+  why_it_sounds_that_way: >-
+    Measurements can still describe a transcoded copy instead of the master, but they are not
+    guesses.
+  tag: production
+
+measured_proxy:
+  title: Measured proxy
+  plain: >-
+    A number measured from the audio that stands in for a production choice the tool cannot see
+    directly. "Kick tail at 49 Hz" is measured; "the producer tuned the kick to the key" is a
+    reading of it.
+  why_it_sounds_that_way: >-
+    The tool hears the finished mix, not the synth settings, and separated stems keep some bleed
+    from other instruments. A proxy points at how a sound was made; it does not prove it.
+  tag: production
+
+unconfirmed:
+  title: Inferred and unconfirmed (~)
+  plain: >-
+    A ~ marks a reading a model or rule worked out (a key, a chord, a section name), shown with
+    its confidence. "Unconfirmed" means only one source says so and nothing checked it.
+  why_it_sounds_that_way: >-
+    Machine listening is good but not perfect: best published systems name pop chords right about
+    85-90% of the time and keys about 75-80%. An agent review or your own correction can confirm
+    or fix these.
+  tag: composition
+
+# ---------------------------------------------------------------- units
+
+decibels:
+  title: Decibels (dB)
+  plain: >-
+    A scale for comparing levels. +6 dB doubles the signal's swing; about +10 dB sounds roughly
+    twice as loud. Negative numbers here are below the loudest possible digital level.
+  why_it_sounds_that_way: >-
+    The ear responds to ratios, not differences, so a ratio scale matches what we hear: each step
+    of a few dB feels like about the same change whether the music is quiet or loud.
+  tag: production
+
+hertz:
+  title: Hertz (Hz, kHz)
+  plain: >-
+    Vibrations per second. The A above middle C is 440 Hz; a kick drum's thump sits around
+    50-100 Hz; cymbals shimmer above 8 kHz (8,000 Hz). People hear roughly 20 Hz to 20 kHz.
+  why_it_sounds_that_way: >-
+    Faster vibration is heard as higher pitch; doubling the frequency gives the same note an
+    octave up.
+  tag: production
+
+semitone:
+  title: Semitone
+  plain: >-
+    The smallest step between notes in Western music: one key to the very next on a piano, black or
+    white. Twelve semitones make an octave.
+  why_it_sounds_that_way: >-
+    Each semitone raises the frequency by about 6%, so twelve equal steps double it, which the ear
+    hears as the same note again, higher.
+  tag: composition
+
+harmonics:
+  title: Harmonics
+  plain: >-
+    The quieter higher pitches inside every musical tone, at 2, 3, 4 and more times its base
+    pitch. Their balance is why a piano and a synth playing the same note sound different.
+  why_it_sounds_that_way: >-
+    The ear fuses them into one note and hears their mix as tone colour rather than as separate
+    pitches.
+  tag: production
+
+
+# ---------------------------------------------------------------- how it was recorded (the medium layer)
+
+medium_carrier:
+  title: The medium
+  plain: >-
+    What captured and carried the sound before it reached this file: a horn and a wax disc, a
+    microphone and a radio line, a tape, a phone, a lossy upload. Each one leaves its own marks
+    on the audio.
+  why_it_sounds_that_way: >-
+    Every carrier passes only part of the frequency range and adds its own noise, so the ear
+    hears "old" or "radio" from the missing bass and treble and the hiss, before it hears a single
+    note.
+  tag: production
+
+band_limit:
+  title: Frequency band
+  plain: >-
+    Where the sound starts and stops, from the lowest to the highest pitch it holds. Human hearing
+    runs from about 20 Hz to 20 kHz; an early disc holds roughly 200 Hz to 4 kHz, a telephone less.
+  why_it_sounds_that_way: >-
+    With no lows a sound has no weight and with no highs it has no air, so a narrow band sounds
+    small, boxy and far away.
+  tag: production
+
+noise_floor:
+  title: Hiss (noise floor)
+  plain: >-
+    The steady noise that is there when nothing is playing: disc surface, tape hiss, a radio
+    line. It is measured in the pauses, or between the notes when the sound never stops.
+  why_it_sounds_that_way: >-
+    Quiet details sink under it, so the closer the hiss sits to the music, the grainier and
+    older the recording sounds.
+  tag: production
+
+mains_hum:
+  title: Mains hum
+  plain: >-
+    A low steady tone from the electricity supply leaking into the audio: 50 Hz in most of the
+    world, 60 Hz in the Americas, plus quieter tones at multiples of it.
+  why_it_sounds_that_way: >-
+    It never changes pitch, so the ear hears it as a drone under everything. Hum that sits off its
+    exact frequency means the copy runs fast or slow.
+  tag: production
+
+crackle:
+  title: Crackle and pops
+  plain: >-
+    Very short ticks from dust and scratches on a disc, or damage on a tape. The count here is a
+    lower bound, because a tick quieter than the sound around it cannot be seen.
+  why_it_sounds_that_way: >-
+    Each tick is a tiny burst across all frequencies, so it cuts through whatever is playing. A
+    steady sprinkle of them is the sound of a needle in a groove.
+  tag: production
+
+wow_flutter:
+  title: Wow and flutter
+  plain: >-
+    Pitch wobble from a turning or running mechanism. Wow is slow, like an off-centre disc; flutter
+    is fast, like an uneven tape transport.
+  why_it_sounds_that_way: >-
+    When the playback speed drifts, every pitch drifts with it, so held notes sway or shimmer in a
+    way no performer would play them.
+  tag: production
+
+rebuild_chain:
+  title: Rebuild chain
+  plain: >-
+    An ordered list of steps that puts one recording's medium on another recording: cut the
+    band, set the level, add the hum, the hiss and the crackle that were measured. It changes the
+    carrier only, never the notes or the performance.
+  why_it_sounds_that_way: >-
+    Because each step copies one measured number, a clean modern take comes out sounding as if it
+    had passed through the same equipment.
+  tag: production
+
+free_time:
+  title: Free time
+  plain: >-
+    Music with no steady beat to tap along to: the performer stretches and holds time, as in an
+    opera aria, a chant or an unaccompanied folk song. There is no tempo number, no count and no
+    bar lines.
+  why_it_sounds_that_way: >-
+    The timing follows the breath and the words instead of a clock, so the ear follows phrases
+    rather than beats.
+  tag: performance
+
+# ---------------------------------------------------------------- added with the expert round (time, pitch, room, production)
+
+tempo_change:
+  title: Tempo change
+  plain: >-
+    How far the speed of the beat moves over the piece, measured from every tracked beat before
+    any grid is laid over it. A player alone often speeds up as a tune warms up; a click track
+    does not move at all.
+  why_it_sounds_that_way: >-
+    Each beat's local speed is read from a straight line through its neighbours, so one late beat
+    does not count as a change. A steady drift one way is the player; a jump to double speed is
+    the counting, not the music.
+  tag: performance
+
+accent_grouping:
+  title: Accent grouping
+  plain: >-
+    Which notes are leaned on, and how often that pattern repeats. Groups of three short notes
+    over a beat of four (3+3+2) make a line feel like it is pulling against the beat.
+  why_it_sounds_that_way: >-
+    The ear groups accents into the shortest repeating pattern it can find. When that pattern
+    does not divide the beat evenly, the music seems to tilt against the count while the beat
+    stays the same.
+  tag: composition
+
+tune_parts:
+  title: Parts of a tune
+  plain: >-
+    A fiddle tune or a march is not intro, verse and chorus: it is a few short parts (A, B, C),
+    each played, then repeated, the whole round coming back again and again.
+  why_it_sounds_that_way: >-
+    Each part is a melody of a fixed number of beats. Playing A A B B and starting over is what
+    makes a tune danceable: dancers know where the round begins.
+  tag: composition
+
+drone:
+  title: Drone
+  plain: >-
+    One low note held (or sounded again and again) under the whole piece, with the melody moving
+    over it. Bagpipes, a fiddle's open strings, throat singing and much of the world's music are
+    built this way.
+  why_it_sounds_that_way: >-
+    With the low note never moving there are no chord changes to follow; the ear hears every
+    melody note as a distance from that one note instead, which is why chord names and roman
+    numerals do not describe it.
+  tag: composition
+
+pitch_set:
+  title: Pitch set
+  plain: >-
+    The notes the melody actually uses, written as distances in cents above its home note. A
+    piano's notes are 100 cents apart; a singer or a fiddler can sit between them on purpose.
+  why_it_sounds_that_way: >-
+    A note sung 20 cents flat of the piano key is not out of tune in a style that bends that
+    note: it is the colour of the style. Writing the set in cents keeps that colour instead of
+    rounding it to the nearest piano key.
+  tag: performance
+
+speed_flag:
+  title: Off speed
+  plain: >-
+    A whole recording sitting close to halfway between two piano notes was probably copied at
+    the wrong speed, or tuned to an old pitch standard. Its key then reads between two keys.
+  why_it_sounds_that_way: >-
+    Playing a disc or tape a little fast raises every pitch and the tempo together. Players tune
+    to a standard, so a whole copy far off it points at the copy, not the players.
+  tag: production
+
+voice_range:
+  title: Voice range
+  plain: >-
+    The lowest, highest and middle notes a voice holds, measured on the separated voice track.
+  why_it_sounds_that_way: >-
+    A voice's character depends on where in its range it sits: near the top it strains and
+    brightens, near the bottom it darkens and loses power.
+  tag: performance
+
+tuned_drum:
+  title: Tuned drum
+  plain: >-
+    A drum whose boom holds one clear note, like a timpani. It is an instrument with a pitch,
+    not a dance-music kick.
+  why_it_sounds_that_way: >-
+    A tight drum head rings at one frequency for half a second or more after the hit; the tool
+    finds that ring in each low hit and names the note it holds.
+  tag: performance
+
+audience:
+  title: Audience
+  plain: >-
+    Applause, crowd voices or talk where the music has stopped: the room the recording was made
+    in. It is part of the recording, not an instrument of the piece.
+  why_it_sounds_that_way: >-
+    Clapping is many short noisy bursts with no pitch; talk is a voice with pitch that does not
+    hold notes. Both are read only where the music itself has stopped.
+  tag: production
+
+trailing_silence:
+  title: Silence at the ends
+  plain: >-
+    Digital silence or near silence before or after the sound. It is part of the file, not of the
+    music, so it is never made into a section and never counted in the length.
+  why_it_sounds_that_way: >-
+    An upload often pads a recording with zeros. Counting them as music would make a fiddle tune
+    "end" with half a minute of nothing and spoil every number taken over the whole file.
+  tag: production
+
+production_character:
+  title: Production
+  plain: >-
+    Whether there is measured evidence of electronic production: drum hits locked to a grid within
+    a few milliseconds, or music that ducks on every beat. Dance-music words (drop, breakdown,
+    sidechain, a kick tuned to the key) are used only when there is.
+  why_it_sounds_that_way: >-
+    A drummer or a fiddler lands a few to tens of milliseconds around the beat; a programmed part
+    lands within a millisecond or two. That difference is measurable even when the ear cannot
+    name it.
+  tag: production
+
+short_term_loudness:
+  title: LUFS-S
+  plain: >-
+    Loudness over 3-second windows on the same meter as the overall LUFS figure, so the quiet and
+    loud moments can be compared with the whole.
+  why_it_sounds_that_way: >-
+    The meter weights the frequencies the ear is most sensitive to, so a window full of bass reads
+    quieter than its raw level, as it sounds.
+  tag: production
+
+plr_psr:
+  title: PLR and PSR
+  plain: >-
+    How far the loudest peaks stand above the average loudness: over the whole file (PLR) and in
+    each 3-second window (PSR). A master pushed hard into a limiter has small numbers.
+  why_it_sounds_that_way: >-
+    Drums need room above the average to sound like hits. When a limiter shaves the peaks down to
+    the average, everything is loud but nothing punches.
+  tag: production
+
+codec_overshoot:
+  title: Codec overshoot
+  plain: >-
+    A lossy file (MP3, AAC, Opus) can decode to samples above full scale even when the master
+    never went there. Counted on the file itself, not on a clipped copy of it.
+  why_it_sounds_that_way: >-
+    The encoder throws away detail and the decoder rebuilds the wave from what is left; the
+    rebuilt wave can ring past the top of a loud, limited master.
+  tag: production
+
+carrier_generations:
+  title: Generations
+  plain: >-
+    A copy of a copy carries the sound of every carrier it went through: a disc dubbed to film, a
+    film track put on video. The first is what the performance was recorded on; the last is the
+    newest analogue step before the file.
+  why_it_sounds_that_way: >-
+    Each generation adds its own marks (a disc's crackle, a video line's whistle) on top of the
+    ones before, so the marks can be read in layers.
+  tag: production
+
+speaker_segments:
+  title: Speaker segments
+  plain: >-
+    Stretches where a different voice speaks: an announcer, someone introducing the speaker, a
+    question from the floor. They are counted apart, so the main speaker's pace and pauses are
+    their own. Nobody is named from a voice.
+  why_it_sounds_that_way: >-
+    Every voice has its own timbre, set by the size and shape of the throat and mouth; a speaker
+    model compares that timbre stretch by stretch.
+  tag: performance
+
+captions:
+  title: Captions
+  plain: >-
+    The transcript as timed subtitles (SRT and VTT files) that a video editor or a web player can
+    load. A speech model's reading: check any line that matters against the audio.
+  why_it_sounds_that_way: >-
+    Each caption starts and ends where a measured phrase does, so the text follows the speaker's
+    own pauses.
+  tag: performance
+
+melody_letters:
+  title: Melody letters
+  plain: >-
+    When one chord loop runs through a whole song, the chords cannot tell a verse from a chorus.
+    The section letters are then read from the sung melody instead: same tune, same letter.
+  why_it_sounds_that_way: >-
+    Many songs keep the same four chords throughout and change only the tune sung over them; the
+    tune is what the ear follows to know where it is.
+  tag: composition

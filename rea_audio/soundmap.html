@@ -1,0 +1,127 @@
+<!doctype html><html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sound map · rea-audio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f2e8;color:#162929;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1080px,92vw);margin:5vh auto}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{border-bottom:1px solid #a7b5ac;padding-bottom:12px}header,small,output{font:600 13px/1.4 Consolas,monospace}
+h1{letter-spacing:-.06em;font-size:clamp(40px,6vw,70px);line-height:1.1;margin:24px 0 6px}
+p{margin:0 0 20px}#grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,32%);gap:16px}
+article{background:#122727;color:#f6f2e8;border-radius:16px;padding:18px}aside{border:1px solid #a7b5ac;border-radius:16px;padding:16px;min-width:0}
+canvas{display:block;width:100%;height:380px;cursor:crosshair;margin:10px 0}
+button,select{font:600 14px system-ui;cursor:pointer;background:transparent;color:inherit;border:1px solid #819993;border-radius:7px;padding:9px 12px}
+select{color:#162929;background:#f6f2e8;max-width:100%}
+button:hover{border-color:currentColor}#play{background:#a4efd0;color:#162929}
+#list button{width:100%;margin-top:9px;text-align:left;display:block}
+#list button:hover{background:#c6eddf}b,em{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+em{font:13px system-ui;margin-top:3px}h2{margin:0 0 10px;font-size:20px}
+#legend{justify-content:flex-start;gap:12px;margin-top:12px;font-size:14px}
+#legend span{overflow-wrap:anywhere}i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+footer{color:#435a57;margin-top:20px;font-size:14px}#name{font-size:17px;margin-top:8px}
+input{accent-color:#148868}#detail{color:#aad3c3}
+@media(max-width:740px){#grid{grid-template-columns:1fr}canvas{height:310px}}
+</style>
+<main>
+<header><span>REA-AUDIO &nbsp; / &nbsp; SOUND MAP</span><span id="count"></span></header>
+<h1>Find a sound like this</h1>
+<p>Click a dot to hear a moment. Listen to its closest matches, then follow one to a new group.</p>
+<div id="grid">
+<article>
+<nav><button id="play">▶ Play selection</button><select id="select" aria-label="Select a region"></select></nav>
+<canvas width="1300" height="760" aria-label="Map of audio regions"></canvas>
+<b id="name"></b>
+<div class="row"><output id="detail"></output><label><input id="loop" type="checkbox"> Loop</label></div>
+<div class="row" id="legend"></div>
+</article>
+<aside>
+<h2>Similar sounds</h2>
+<label id="filter"><input id="other" type="checkbox"> Other files only</label>
+<div id="list"></div>
+</aside>
+</div>
+<footer>Each dot is a time window. Position is a two-dimensional approximation. Matches use the full sound profile, including tone and changes in energy. A high score can link unrelated sounds. Previews use mono audio. Export from the original for editing.</footer>
+</main>
+<script>
+const d=__DATA__, $=id=>document.getElementById(id), ctx=new AudioContext();
+const cvs=document.querySelector('canvas'), c=cvs.getContext('2d'), rows=d.regions;
+const bytes=s=>Uint8Array.from(atob(s),v=>v.charCodeAt(0)).buffer;
+const matrix=new Float32Array(bytes(d.matrix)),dims=matrix.length/rows.length;
+const colors=['#9ce6c9','#feae76','#a8bafa','#ffe897','#f3a1c6','#76d7f1'];
+const buffers=new Map();
+let current=0,playing=null,points=[],matches=[];
+function make(i){
+ if(!buffers.has(i)){
+  const z=new Int16Array(bytes(d.audio[i]),44);
+  const audio=ctx.createBuffer(1,z.length,d.features.rate_hz),v=audio.getChannelData(0);
+  z.forEach((x,j)=>v[j]=x/32768);buffers.set(i,audio);
+ }
+ return buffers.get(i);
+}
+function halt(){if(playing){playing.stop();playing=null}$('play').textContent='▶ Play selection'}
+function play(){
+ halt();ctx.resume();
+ const r=rows[current], src=ctx.createBufferSource();
+ src.buffer=make(r.source);src.connect(ctx.destination);
+ src.onended=()=>{if(playing===src){playing=null;if($('loop').checked)play();else halt()}};
+ playing=src;src.start(0,r.start,r.end-r.start);$('play').textContent='■ Stop';
+}
+function draw(){
+ const w=cvs.width,h=cvs.height;
+ points=rows.map(r=>[30+r.x*(w-60),30+(1-r.y)*(h-60)]);
+ c.clearRect(0,0,w,h);
+ function circle(i,size,fill){
+  c.beginPath();c.arc(...points[i],size,0,Math.PI*2);
+  if(fill){c.fillStyle=fill;c.fill()}else c.stroke();
+ }
+ c.globalAlpha=.65;
+ points.forEach((_,i)=>circle(i,rows.length<600?5:3,colors[rows[i].source%colors.length]));
+ c.globalAlpha=1;c.lineWidth=1.4;c.strokeStyle='#c1d8cd88';
+ for(const hit of matches){
+  c.beginPath();c.moveTo(...points[current]);c.lineTo(...points[hit.id]);c.stroke();
+  circle(hit.id,10,colors[rows[hit.id].source%colors.length]);circle(hit.id,14);
+ }
+ c.strokeStyle='#fff';c.lineWidth=3;circle(current,19);circle(current,11,'#fff');
+}
+const label=r=>'#'+r.id+' · '+r.start.toFixed(2)+'–'+r.end.toFixed(2)+' s';
+function select(i,hear=true){
+ current=i;
+ const query=rows[i];$('select').value=i;
+ $('name').textContent=d.sources[query.source].name;
+ $('detail').textContent=Math.round(query.centroid_hz)+' Hz centroid  /  '+query.rms_db.toFixed(1)+' dBFS';
+ const out=[];
+ for(const r of rows){
+  if(r.id===i||($('other').checked&&query.source===r.source))continue;
+  let score=0;
+  for(let k=0;k<dims;k++)score+=matrix[i*dims+k]*matrix[r.id*dims+k];
+  out.push({id:r.id,score});
+ }
+ matches=out.sort((a,b)=>b.score-a.score).slice(0,6);
+ $('list').replaceChildren();
+ for(const {id,score} of matches){
+  const r=rows[id],b=document.createElement('button');
+  b.innerHTML='<b>'+label(r)+' · '+score.toFixed(3)+'</b><em></em>';
+  b.lastChild.textContent=d.sources[r.source].name;
+  b.onclick=()=>select(id);$('list').append(b);
+ }
+ if(!matches.length)$('list').textContent='No other audible regions.';
+ draw();if(hear)play();
+}
+cvs.onclick=e=>{
+ const r=cvs.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*cvs.width,y=(e.clientY-r.top)/r.height*cvs.height;
+ let distance=Infinity,id=0;
+ points.forEach(([a,b],i)=>{const dist=(a-x)**2+(b-y)**2;if(dist<distance){id=i;distance=dist}});
+ select(id);
+};
+$('count').textContent=rows.length+' REGIONS  /  '+d.sources.length+' FILES';
+$('filter').hidden=d.sources.length===1;
+$('play').onclick=()=>playing?halt():play();
+$('other').onchange=()=>select(current,false);
+$('select').onchange=()=>select(+$('select').value);
+for(const r of rows)$('select').add(new Option(label(r),r.id));
+for(const source of d.sources){
+ const span=document.createElement('span'),dot=document.createElement('i');
+ dot.style.background=colors[source.id%colors.length];span.append(dot,source.name);$('legend').append(span);
+}
+select(0,false);
+</script></html>

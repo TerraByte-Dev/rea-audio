@@ -1,0 +1,118 @@
+# Every model rea-audio runs or plans for, with its licence and whether it may be used commercially.
+# rea-audio as built is a personal study tool; `commercial: false` rows would have to be replaced
+# before it could ever be sold or folded into a paid product. Verified 2026-12-11 unless noted.
+# accuracy = the model authors' own numbers unless "measured" says otherwise.
+
+analysis:
+  - id: wavlm_large_knn_vc
+    task: optional local speech representation and voice conversion
+    interpreter: REA_AUDIO_TORCH_PY
+    code_license: "MIT (kNN-VC), BSD (torchaudio)"
+    weights_license: "Verify separately for WavLM Large and the kNN-VC prematched generator before distribution"
+    commercial: unknown
+    source: https://github.com/bshall/knn-vc
+  - id: htdemucs_6s
+    task: stem separation (vocals drums bass guitar piano other)
+    interpreter: REA_AUDIO_TORCH_PY   # PianoReel .venv, read-only
+    code_license: MIT
+    weights_license: unclear (Meta research release; author says not actively maintained)
+    commercial: false
+    vram_gb: "~3 with --segment 7"
+    accuracy: "htdemucs 9.0 dB SDR (MUSDB18-HQ); 6s guitar/piano stems bleed"
+    measured: "13-17 s for a 220 s song on RTX 3070 Laptop"
+  - id: htdemucs
+    task: 4-stem separation (refine rung bass-4stem)
+    interpreter: REA_AUDIO_TORCH_PY
+    code_license: MIT
+    weights_license: unclear
+    commercial: false
+  - id: beat_this_final0
+    task: beats + downbeats
+    interpreter: REA_AUDIO_TORCH_PY
+    code_license: MIT
+    weights_license: MIT (training audio is copyrighted; README warns)
+    commercial: true
+    accuracy: "beat F1 ~86-93 (GTZAN / pop sets)"
+    measured: "6-7 s per song; switches metrical level mid-song on Crazy Rainbow -> rhythm.regularize"
+  - id: sheetsage2
+    task: melody, chords (with extensions), key, structure, beats
+    interpreter: REA_AUDIO_SHEETSAGE_PY   # PianoReel .venv-sheetsage, revision b83c3d79
+    code_license: custom (trust_remote_code, pinned revision)
+    weights_license: CC BY-NC 4.0 (adapter on MERT-v2, also NC)
+    commercial: false
+    vram_gb: 3.4
+    accuracy: "chords majmin 84-90 pop, 64.5 jazz; key ~76-78; structure F1@3s 82.9 (Harmonix, maybe in-domain); vocal melody pitch-class F1 67-82"
+    measured: "44-73 s per 220 s song; top-1 only (no probabilities)"
+  - id: basic_pitch_0.4.0
+    task: bass transcription (30-400 Hz), onnx in the main env
+    interpreter: main
+    code_license: Apache-2.0
+    weights_license: Apache-2.0
+    commercial: true
+    accuracy: "general polyphonic AMT; on separated bass, measured root agreement 0.84 on Crazy Rainbow"
+  - id: chroma_template
+    task: second chord reader (triads only), tonality gate
+    interpreter: main
+    code_license: Apache-2.0 (this repo)
+    commercial: true
+  - id: keys_music
+    task: key ranking (Krumhansl-Schmuckler, Pearson), spelling, roman numerals
+    interpreter: main (loaded by file path from Keys)
+    code_license: TerraByte-Dev/Keys (the listener's own)
+    commercial: true
+  - id: band_onsets
+    task: drum hits sketch (kick/snare/hat)
+    interpreter: main
+    code_license: Apache-2.0 (this repo)
+    commercial: true
+    accuracy: "sketch; ADTOF (~88 F) replaces it only if it measures better"
+
+  - id: essentia_discogs_effnet_genre400
+    task: style / genre names, 400 Discogs styles (rea_audio/style.py -> track["style"], cached work/style.json)
+    interpreter: main (onnxruntime CPU, <= 8 threads; head is a 400x1280 dense layer read from the .pb, no TensorFlow)
+    files: "D:/cache/rea-audio/models/essentia/: discogs-effnet-bsdynamic-1.onnx (18027718 B, sha256 a2808253...), genre_discogs400-discogs-effnet-1.pb (2057977 B, sha256 3885ba07...) + .json (labels); full hashes in style.FILES; from essentia.upf.edu/models, never committed"
+    code_license: AGPL-3.0 (Essentia's C++ preprocessing, re-implemented in numpy here, not copied)
+    weights_license: CC BY-NC-SA 4.0
+    commercial: false
+    accuracy: "authors: ROC-AUC 0.954, PR-AUC 0.206 on Discogs-4M (release-level tags)"
+    measured: "1-2 s CPU per 4-min song; dragonborn top-1 Hardstyle 0.79; head == the ONNX model's own 400-way output on 5 tracks"
+  - id: bandit_v2
+    task: speech / music / effects split for sfx / foley / film audio (rea_audio/lifted/bandit.py)
+    interpreter: main (onnxruntime CPU; reuses rea-video's verified cache, never downloads)
+    code_license: Apache-2.0 (modified from rea-video 601e82b)
+    weights_license: CC BY-SA 4.0 (share-alike)
+    commercial: conditional (share-alike)
+    measured: "gravel footsteps clip (18 s): effects share 1.0, 32 events, 17 families"
+
+planned:   # not wired yet: listed so they get a licence check before they are
+  - id: lv-chordia
+    task: second chord model (large vocab)
+    code_license: MIT
+    weights_license: verify before install
+    commercial: unknown
+  - id: adtof_pytorch
+    task: drum transcription
+    weights_license: verify before install
+    commercial: unknown
+  - id: panns_cnn14
+    task: per-stem instrument tagging (what is in "other")
+    code_license: MIT
+    weights_license: verify (AudioSet-trained)
+    commercial: unknown
+
+generation:   # remake prompt targets. TEXT ONLY: rea-audio never calls these. Paid use needs the owner's approval.
+  - id: suno
+    api: none official (app only)
+    prompt_shape: "style tags (genre, era, instruments, vocal type, mood, BPM) + lyrics with [Verse]/[Chorus] structure tags"
+  - id: udio
+    api: none official
+    prompt_shape: "style description + structure tags"
+  - id: minimax_music
+    api: yes (paid)
+    prompt_shape: "description + lyrics with section tags"
+  - id: lyria
+    api: yes (paid)
+    prompt_shape: "natural-language description; instrumental"
+  - id: ace_step
+    api: local open model (Apache-2.0); VRAM fit on the 3070 unverified
+    prompt_shape: "comma tags + lyrics with [verse]/[chorus]"

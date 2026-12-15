@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What changed? · rea-audio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101315;color:#f4f2e6;font:15px/1.5 system-ui,sans-serif;--hot:#c9fb75;--dim:#aeb4b3;--line:#373e3d}
+main{width:min(890px,91vw);margin:clamp(20px,6vh,80px) auto}
+header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,footer,.labels,small,time{font:12px/1.5 monospace;color:var(--dim)}
+header{border-bottom:1px solid var(--line);padding-bottom:15px;letter-spacing:.08em}
+strong{color:var(--hot)}h1{font-size:clamp(38px,7.8vw,84px);margin:32px 0 8px;line-height:1;letter-spacing:-.06em;font-weight:500}
+p{margin:8px 0 22px;color:var(--dim)}.tracks{display:grid;grid-template-columns:1fr 1fr 1.5fr 1fr;gap:6px}
+button{color:inherit;background:#202628;padding:13px 14px;border:none;cursor:pointer;font:600 15px system-ui;border-radius:5px;min-height:46px}
+button:hover{background:#343c3f}button[aria-pressed=true],#play{background:var(--hot);color:#171b11}
+:focus-visible{outline:2px solid var(--hot);outline-offset:3px}
+#scope{position:relative;margin:20px 0 10px;background:#161b1c}
+canvas{display:block;width:100%;height:clamp(152px,28vh,290px)}
+#cursor{position:absolute;top:0;bottom:0;background:#fff;width:1px;pointer-events:none}
+#seek{position:absolute;inset:0;opacity:0;cursor:crosshair;width:100%;height:100%;margin:0}
+#scope:focus-within{outline:1px solid white}
+.labels{position:absolute;top:5%;bottom:20%;left:12px;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
+.labels span{background:#161b1c;padding:0 4px;color:#cbcfc8}.labels span+span{color:#fea880}
+#play{min-width:90px}.left{display:flex;gap:15px;align-items:center}
+#gain{font:12px monospace;padding:10px;color:#ffb089;background:transparent;border:1px solid #674837}
+#gain[aria-pressed=true]{background:#37261e}
+.quiz{margin:30px 0 20px;border-top:1px solid var(--line);padding:20px 0}
+.quiz b{display:block}.quiz .left{gap:6px}.quiz button{white-space:nowrap}footer{align-items:start;flex-wrap:wrap}
+#notice{color:#ffc49a}#notice:empty{display:none}
+@media(max-width:600px){main{margin:19px auto}button{padding:11px 6px;font-size:13px}.quiz{display:block}.quiz .left{margin-top:10px}.quiz button{flex:1}.left{gap:8px}#play{min-width:64px}#gain{padding:7px;font-size:11px}time{font-size:11px}p{font-size:14px}}
+</style>
+<main>
+<header><strong>rea-audio</strong><span>01 &nbsp; / &nbsp; NULL TEST</span></header>
+<h1>What changed?</h1>
+<p>Switch between two versions on the same beat. Solo the difference to hear what didn't cancel.</p>
+<div class="tracks" role="group" aria-label="Choose audio"><button>A</button><button>B</button><button>A − B</button><button>X</button></div>
+<div id="scope"><canvas></canvas><div class="labels"><span>Reference</span><span id="diff">Difference</span></div><i id="cursor"></i><input type="range" id="seek" aria-label="Seek in loop" min="0" max="1000" value="0"></div>
+<div class="row"><div class="left"><button id="play">Play</button><time></time></div><button id="gain" aria-pressed="true"></button></div>
+<div class="row quiz">
+<div><b id="question">Can you tell A from B?</b><small id="result" role="status">Listen to X, then guess which version it is.</small></div>
+<div class="left"><button id="xa">X is A</button><button id="xb">X is B</button></div>
+</div>
+<p id="notice"></p>
+<footer><div id="alignment"></div><span>44.1 kHz · stereo · loops locally</span></footer>
+</main>
+<script>
+const data=__AUDIO__;
+const q=s=>document.querySelector(s), buttons=[...document.querySelectorAll('.tracks button')];
+let context, sources=[], gains=[], running=false, origin=0, position=0, mode=0, boost=true;
+const bytes=data.clip.map(x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0)));
+const pcm=bytes.map(x=>new Int16Array(x.buffer,44));
+const duration=pcm[0].length/88200;
+const db=(20*Math.log10(data.boost)).toFixed(1);
+function draw(){
+ const c=q('canvas'),w=c.width=Math.ceil(c.offsetWidth*devicePixelRatio),h=c.height=Math.ceil(c.offsetHeight*devicePixelRatio);
+ const g=c.getContext('2d');
+ for(let j of [0,2]){
+  const buf=pcm[j],scale=(j===2&&!boost?1/data.boost:1)*h*.28/32768;
+  g.fillStyle=j===0?'#8aa594':'#ff9566';
+  const step=Math.max(2,Math.ceil(w/420)),y=j===0?h*.29:h*.77;
+  for(let i=0;i<w;i+=step){
+   let max=0;
+   for(let k=Math.floor(i*buf.length/w);k<Math.min(buf.length,(i+step)*buf.length/w);k++)max=Math.max(max,Math.abs(buf[k]));
+   const d=Math.min(h*.21,Math.max(.55,max*scale));
+   g.fillRect(i,y-d,step-1,2*d);
+  }
+ }
+ q('#diff').textContent='Difference'+(boost&&data.boost>1?'  +'+db+' dB':'');
+}
+function positionNow(){return running?(context.currentTime-origin+duration)%duration:position}
+function show(){
+ const p=positionNow(); q('time').textContent=p.toFixed(1)+' / '+duration.toFixed(1)+' s';
+ q('#cursor').style.left=100*p/duration+'%';q('#seek').value=1000*p/duration;
+}
+function tick(){if(running){show();requestAnimationFrame(tick)}}
+const random=()=>crypto.getRandomValues(new Uint8Array(1))[0]&1;
+let secret=random(), trials=0, wins=0, heard=false;
+function mix(){
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===mode)));
+ const choice=mode===3?secret:mode;
+ gains.forEach((node,i)=>{
+   const v=i===choice?(i===2&&!boost?1/data.boost:1):0;
+   node.gain.setTargetAtTime(v,context.currentTime,.004);
+ });
+ if(mode===3&&running)heard=true;
+}
+function stop(){
+ position=positionNow();running=false;
+ for(const s of sources){s.stop();s.disconnect()}
+ sources=[];gains=[];q('#play').textContent='Play';show();
+}
+function play(){
+ if(running)return;
+ context??=new AudioContext();context.resume();
+ const time=context.currentTime+.015;
+ for(const samples of pcm){
+   const b=context.createBuffer(2,samples.length/2,44100);
+   for(let c=0;c<2;c++){
+     const d=b.getChannelData(c);
+     for(let i=0;i<d.length;i++)d[i]=samples[2*i+c]/32768;
+   }
+   const node=context.createBufferSource(),gain=context.createGain();
+   gain.gain.value=0;node.buffer=b;node.loop=true;node.connect(gain).connect(context.destination);
+   node.start(time,position);sources.push(node);gains.push(gain);
+ }
+ origin=time-position;running=true;mix();q('#play').textContent='Pause';tick();
+}
+buttons.forEach((b,i)=>b.onclick=()=>{mode=i;mix();play()});
+q('#play').onclick=()=>running?stop():play();
+q('#seek').oninput=e=>{const next=duration*Number(e.target.value)/1000;const resume=running;if(resume)stop();position=next%duration;show();if(resume)play()};
+q('#gain').onclick=()=>{boost=!boost;q('#gain').setAttribute('aria-pressed',String(boost));mix();draw()};
+q('#gain').textContent='Boost Δ +'+db+' dB';q('#gain').hidden=data.boost<=1;
+function answer(value){
+ if(!heard){q('#result').textContent='Play X before guessing.';return}
+ const right=secret===value;trials++;if(right)wins++;
+ q('#question').textContent=wins+' of '+trials+' correct';
+ q('#result').textContent=(right?'Yes. ':'That was '+(secret?'B. ':'A. '))+'Press X for a new trial.';
+ if(running)stop();mode=0;secret=random();heard=false;mix();
+}
+q('#xa').onclick=()=>answer(0);q('#xb').onclick=()=>answer(1);
+q('#alignment').textContent='A starts at '+data.begin.toFixed(3)+' s  ·  B offset '+data.delay+' samples  ·  B × '+data.gain.toFixed(4);
+q('#notice').textContent=data.null?'These versions cancel completely in the shared region.':data.warning;
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stop()});
+window.addEventListener('resize',draw);mix();draw();show();
+</script></html>

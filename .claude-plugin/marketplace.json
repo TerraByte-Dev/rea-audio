@@ -1,0 +1,16 @@
+{
+  "name": "rea-audio",
+  "owner": {
+    "name": "TerraByte-Dev"
+  },
+  "metadata": {
+    "description": "Break down music, speech and effects by ear and measurement. Explore the parts, inspect the evidence in AUDIO.md and build an editable remake."
+  },
+  "plugins": [
+    {
+      "name": "rea-audio",
+      "source": "./",
+      "description": "Break down music, speech and effects by ear and measurement. Explore the parts, inspect the evidence in AUDIO.md and build an editable remake."
+    }
+  ]
+}

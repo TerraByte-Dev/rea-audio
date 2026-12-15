@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trace · rea-audio</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#182425;--paper:#f5f3eb;--teal:#85e4c5;--orange:#ffac7c}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.45 'Segoe UI',sans-serif}
+main{width:min(960px,93%);margin:4vh auto}
+header,label,.controls,.track,.readout{display:flex;align-items:center;justify-content:space-between;gap:.65em;flex-wrap:wrap}
+header{border-bottom:1px solid #a8ada5;padding-bottom:12px}
+h1{font-size:clamp(2rem,6vw,3.8rem);line-height:1;margin:.3em 0;letter-spacing:-.06em}
+p{margin:.5em 0;overflow-wrap:anywhere}
+small,.mono,.readout,header{font:600 .81rem/1.45 Consolas,monospace;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+header{letter-spacing:.11em}
+.deck{background:var(--ink);color:white;border-radius:16px;padding:clamp(14px,3vw,30px);margin:22px 0}
+.track{flex-wrap:nowrap;font-weight:600;font-size:1.03em}
+.track span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track small{flex-shrink:0}
+#a{color:var(--teal)}#b{color:var(--orange)}
+canvas{width:100%;height:clamp(124px,23vh,200px);display:block}
+#scrub{position:relative;margin:10px 0;background:#121b1b;border-radius:6px;overflow:hidden}
+#position{position:absolute;top:0;bottom:0;left:0;width:2px;background:white;pointer-events:none}
+#seek{position:absolute;inset:0;opacity:0;margin:0;width:100%;cursor:crosshair}
+#scrub:focus-within{outline:2px solid white}
+.controls{justify-content:flex-start;border-top:1px solid #405554;margin-top:22px;padding-top:18px}
+button{background:transparent;color:inherit;border:1px solid #84918b;border-radius:7px;padding:10px 14px;font:600 15px 'Segoe UI',sans-serif;cursor:pointer}
+button:hover{border-color:currentColor}
+button:focus-visible{outline:3px solid #299dbe;outline-offset:2px}
+button[aria-pressed=true]{color:var(--ink);background:var(--teal);border-color:var(--teal)}
+#play{color:var(--ink);background:white;min-width:88px}
+#blend{flex:1;accent-color:var(--teal);min-width:90px;cursor:pointer}
+label{font-size:.91rem;gap:5px}input{accent-color:#38a389}
+.readout{color:#c3d3ce;margin-top:14px}
+#choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(182px,1fr));gap:10px;margin:12px 0 16px}
+#choices button{display:grid;text-align:left;gap:6px;padding:13px 14px;font-weight:400}
+#choices strong{font:700 1.15rem Consolas,monospace}
+#choices button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#choices button[aria-pressed=true] strong{color:var(--orange)}
+h2{margin:0;font-size:1.2rem}.fine{font-size:.9em;color:#4a5958}
+@media(max-width:560px){#choices{grid-template-columns:repeat(2,1fr)}.controls{gap:8px}.controls button{padding:9px 10px}#blend{flex-basis:32%}.track{font-size:.9rem}}
+</style>
+</head>
+<body>
+<main>
+<header><span>REA-AUDIO &nbsp; / &nbsp; TRACE</span><span>LOCAL SESSION</span></header>
+<h1>Follow the phrase</h1>
+<p>Play the cue, then the passage it found. Turn on alignment to hear them in the same key and time.</p>
+<section class="deck" aria-label="Phrase comparison">
+<div class="track" id="a"><span id="cue"></span><small id="timeA"></small></div>
+<div id="scrub"><canvas width="1800" height="340" aria-hidden="true"></canvas><i id="position"></i>
+<input id="seek" type="range" aria-label="Position in phrase" min="0" max="10000" value="0"></div>
+<div class="track" id="b"><span id="match"></span><small id="timeB"></small></div>
+<div class="controls">
+<button id="play">▶ Play</button><button id="cueBtn">1 &nbsp; Cue</button>
+<input id="blend" type="range" aria-label="Crossfade from aligned cue to passage" min="0" max="100" value="0">
+<button id="matchBtn">2 &nbsp; Found</button><button id="pairBtn">3 &nbsp; Both</button>
+</div>
+<div class="controls">
+<button id="sequence">Cue → Found → Both</button>
+<label><input id="align" type="checkbox"> Align cue</label>
+<label><input id="loop" type="checkbox" checked> Loop</label>
+</div>
+<div class="readout" aria-live="polite"><span id="state"></span><span id="transform"></span></div>
+</section>
+<h2>Listen to the candidates</h2>
+<div id="choices"></div>
+<p class="fine">Pitch tracks the changing notes. Attack tracks the rhythm of their beginnings. Pitch scores below 0.50 are marked weak as a listening guide. Even a close resemblance cannot establish that anyone sampled a record.</p>
+<p class="fine">Mono previews with listening gain. Alignment adjusts the cue only and can introduce artifacts. Space plays or pauses. Keys 1–3 switch parts. The excerpts stay in this file.</p>
+</main>
+<script>
+const data=__DATA__;
+const $=id=>document.getElementById(id);
+const clock=s=>Math.floor(s/60)+':'+(s%60).toFixed(2).padStart(5,'0');
+const sign=x=>(x>0?'+':'')+x;
+let ctx, tracks=[], players=[], fraction=0, origin=0, frame, selected=0, stage=-1;
+const bank=new Map();
+function audio(key,b64){
+  if(!bank.has(key)){
+    const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+    // PCM16 mono WAVs written by SoundFile with no optional chunks.
+    const raw=new Int16Array(bytes.buffer,44);
+    const buf=ctx.createBuffer(1,raw.length,22050);
+    const samples=buf.getChannelData(0);
+    for(let i=0;i<raw.length;i++)samples[i]=raw[i]/32768;
+    bank.set(key,buf);
+  }
+  return bank.get(key);
+}
+function draw(){
+  const c=document.querySelector('canvas').getContext('2d');
+  c.clearRect(0,0,1800,340);
+  tracks.forEach((t,row)=>{
+    const y=t.getChannelData(0);
+    c.fillStyle=row?'#ffac7c':'#85e4c5';
+    for(let x=0;x<600;x++){
+      let peak=0;
+      for(let i=Math.floor(x*y.length/600);i<(x+1)*y.length/600;i++)peak=Math.max(peak,Math.abs(y[i]));
+      const h=Math.max(1,peak*84);
+      c.fillRect(x*3,85+170*row-h,2,2*h);
+    }
+  });
+}
+function refresh(){
+  const hit=data.matches[selected],aligned=$('align').checked;
+  const [b,a]=data.previews[selected];
+  tracks=[aligned?audio('a'+selected,a):audio('cue',data.cue),audio('b'+selected,b)];
+  $('cue').textContent='A   /   '+data.query+(aligned?'  ·  aligned':'');
+  $('match').textContent='B   /   '+data.target;
+  $('timeA').textContent=clock(data.start)+'  –  '+clock(data.start+data.duration);
+  $('timeB').textContent=clock(hit.start)+'  –  '+clock(hit.end);
+  $('transform').textContent='A → B   ~'+sign(hit.semitones)+' st   /   '+hit.duration_ratio.toFixed(2)+'× length';
+  [...$('choices').children].forEach((el,i)=>el.setAttribute('aria-pressed',i===selected));
+  draw();
+  statusLine();
+}
+function statusLine(){
+  const v=+$('blend').value;
+  $('cueBtn').setAttribute('aria-pressed',v===0);
+  $('matchBtn').setAttribute('aria-pressed',v===100);
+  $('pairBtn').setAttribute('aria-pressed',v===50);
+  $('play').textContent=players.length?'Ⅱ Pause':'▶ Play';
+  $('state').textContent=(stage>=0?(stage+1)+'/3  ·  ':'')+(v===0?'Cue':v===100?'Found':'Cue '+(100-v)+'%  /  Found '+v+'%');
+  $('position').style.left=(fraction*100)+'%';
+  $('seek').value=fraction*10000;
+}
+function duration(){return tracks[+$('blend').value===100?1:0].duration}
+function stop(){
+  cancelAnimationFrame(frame);
+  const now=ctx.currentTime;
+  for(const {p,g} of players){
+    if(g.gain.cancelAndHoldAtTime)g.gain.cancelAndHoldAtTime(now);
+    else g.gain.cancelScheduledValues(now);
+    g.gain.linearRampToValueAtTime(0,now+.009);
+    p.stop(now+.010);
+  }
+  players=[];
+  statusLine();
+}
+function tick(){
+  fraction=(ctx.currentTime-origin)/duration();
+  if(fraction>=1){
+    fraction=0;
+    if(stage>=0){
+      stage=stage===2?-1:stage+1;
+      if(stage>=0){reveal();return}
+      stop();return;
+    }
+    if(!$('loop').checked){stop();return}
+    origin+=Math.floor((ctx.currentTime-origin)/duration())*duration();
+  }
+  $('position').style.left=(fraction*100)+'%';
+  $('seek').value=fraction*10000;
+  frame=requestAnimationFrame(tick);
+}
+function play(){
+  stop();
+  ctx.resume();
+  const v=+$('blend').value/100;
+  const at=ctx.currentTime;
+  origin=at-fraction*duration();
+  tracks.forEach((buf,i)=>{
+    const gain=i?v:1-v;
+    if(!gain)return;
+    const p=ctx.createBufferSource(),g=ctx.createGain();
+    g.gain.setValueAtTime(0,at);
+    g.gain.linearRampToValueAtTime(gain,at+.009);
+    p.buffer=buf;p.loop=$('loop').checked&&stage<0;
+    p.connect(g).connect(ctx.destination);
+    p.start(at,buf.duration*fraction);
+    players.push({p,g});
+  });
+  statusLine();
+  frame=requestAnimationFrame(tick);
+}
+function reveal(){
+  fraction=0;
+  $('align').checked=stage===2;
+  $('blend').value=[0,100,50][stage];
+  refresh();play();
+}
+function change(mix){
+  stage=-1;
+  $('blend').value=mix;
+  if(mix>0&&mix<100&&!$('align').checked){$('align').checked=true;refresh()}
+  if(players.length)play();else statusLine();
+}
+$('play').onclick=()=>{stage=-1;if(players.length)stop();else play()};
+$('sequence').onclick=()=>{stage=0;reveal()};
+$('align').onchange=()=>{
+  if(!$('align').checked&&![0,100].includes(+$('blend').value))$('blend').value=0;
+  refresh();change(+$('blend').value);
+};
+$('loop').onchange=()=>change(+$('blend').value);
+$('blend').oninput=()=>change(+$('blend').value);
+$('seek').oninput=()=>{fraction=Math.min(.999,+$('seek').value/10000);change(+$('blend').value)};
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.metaKey||e.ctrlKey)return;
+  if(e.code==='Space'&&!['BUTTON','INPUT'].includes(e.target.tagName)){e.preventDefault();$('play').click()}
+  if(['1','2','3'].includes(e.key))change([0,100,50][+e.key-1]);
+});
+data.matches.forEach((m,i)=>{
+  const b=document.createElement('button');
+  b.innerHTML='<strong>'+clock(m.start)+(m.correlation<.5?' · weak':'')+'</strong><span>~'+sign(m.semitones)+' st · '+m.duration_ratio.toFixed(2)+'× length</span><small>Pitch '+m.correlation.toFixed(2)+' · Attack '+m.attack_correlation.toFixed(2)+'</small>';
+  b.onclick=()=>{selected=i;fraction=0;stage=-1;refresh();if(players.length)play()};
+  $('choices').append(b);
+});
+['cueBtn','matchBtn','pairBtn'].forEach((key,i)=>$(key).onclick=()=>change([0,100,50][i]));
+ctx=new AudioContext();
+refresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>One sound · rea-audio</title>
+<style>
+*{box-sizing:border-box}body{background:#100f20;color:#fff1d9;margin:0;font:16px system-ui,sans-serif;color-scheme:dark}
+main{max-width:1060px;margin:0 auto;padding:22px 24px}header,nav,.row,footer{display:flex;align-items:center;gap:10px}
+header,footer{justify-content:space-between;font:13px ui-monospace,monospace;color:#bbb7cf}
+h1{margin:.6em 0 .3em;letter-spacing:-.05em;font-size:clamp(26px,3.2vw,42px)}
+button{background:#2b293e;color:inherit;border:1px solid #47435d;border-radius:8px;cursor:pointer;font:bold 14px system-ui;padding:10px 14px;touch-action:manipulation}
+button:hover,button:focus-visible{border-color:white}button[aria-pressed=true],#play{background:var(--ink,#ffe08c);color:#161127}
+button:disabled{opacity:.35;cursor:default}button:active{transform:translateY(1px)}
+#play{min-width:90px}nav{flex-wrap:wrap;margin:15px 0}input{width:100%;accent-color:#ffe08c}
+#readout{font:14px ui-monospace,monospace;margin-left:auto}
+#download{color:#ffda88;font:bold 14px system-ui;text-decoration:none}
+#compare{padding:6px 10px}
+#compare[hidden]{display:none}
+#level{display:flex;align-items:center;gap:8px;font:13px ui-monospace,monospace;color:#d0c7db;margin:8px 0}
+#level input{width:min(46%,180px)}
+#quiz{font:14px system-ui;color:#ffdf96;min-height:35px}
+#entry{border:1px solid #766c93;color:#fff1d9;border-radius:8px;background:#221f34;padding:9px;font:15px system-ui}
+#room{display:flex;align-items:center;justify-content:center;gap:26px;margin:16px 0 24px}
+#panel{flex:1;max-width:720px;min-width:0}
+#show{width:51%;aspect-ratio:1;image-rendering:pixelated;border-radius:8px}
+#wave{display:block;width:100%;height:60px}
+#about{line-height:1.4;color:#c4bfd6;font-size:14px;min-height:48px;margin:7px 0}
+.row{position:relative;margin-bottom:6px}
+.row button{padding:8px 10px;font-size:13px}
+.row .hit{width:87px;text-align:left;color:var(--ink);text-transform:uppercase;background:#171526}
+.roll{height:35px;min-width:0;flex:1;background:#221f34;cursor:crosshair;border-radius:6px}
+.grid{margin:16px 0 12px}
+footer{flex-wrap:wrap;line-height:1.6}
+@media(max-width:800px){main{max-width:600px;padding:13px}#room{display:block}#show{width:100%}h1{font-size:29px}nav{margin-top:12px}}
+</style>
+<main>
+<header><b>rea-audio / flip</b><span id="info"></span></header>
+<div id="room">
+<canvas id="show" width="360" height="360" hidden aria-label="The performance animated from the score"></canvas>
+<div id="panel">
+<h1>One sound. Six instruments.</h1>
+<nav><button id="play">▶ Play</button><button id="dry">Original</button><button id="reset">Restart</button><span id="readout"></span></nav>
+<input type="range" id="seek" min="0" max="1" step=".0001" value="0" aria-label="Position">
+<label id="level">Volume <input id="vol" type="range" min="0" max="100" step="1" value="60"><output id="pct">60%</output></label>
+<div class="grid" id="mixer"></div>
+<canvas id="wave" width="960" height="120" aria-label="Selected fragments of the original waveform"></canvas>
+<div id="about" aria-live="polite">Choose an instrument to play its sound and see where it came from. Press Solo to isolate it in time.</div>
+<div class="row"><a id="download" download="Kit.zip">↓ MIDI + kit</a><button id="compare" hidden>Fragment → instrument</button></div>
+</div></div>
+<footer><span>Space to play · 1–6 to hit · click a note to seek</span><span>Offline preview · MP3</span></footer>
+</main>
+<script>
+const data=__DATA__;
+const $=id=>document.getElementById(id), colors=['#ff8361','#ff84b0','#ffe182','#b19aff','#61e4d1','#8dccff','#fff0cb'];
+const lengthSec=data.length/data.rate;
+let ac,loaded,clips={},live={},volume={},playing=false,offset=0,zero=0,solo=null,selected=null,requested=false,shot=null;
+const rows={},roles=[...data.roles,'source'];
+$('info').textContent=(data.samples/data.rate).toFixed(2)+' s input  /  '+data.events.length+' notes';
+$('download').href=URL.createObjectURL(new Blob([Uint8Array.from(atob(data.download),c=>c.charCodeAt(0))],{type:'application/zip'}));
+let audition=[];
+function hush(){
+ if(shot)shot.stop();
+ for(const node of audition)node.stop();
+ audition=[];
+}
+let master;
+$('vol').oninput=()=>{
+ $('pct').textContent=$('vol').value+'%';
+ if(master)master.gain.setTargetAtTime(+$('vol').value/100,ac.currentTime,.012);
+};
+function ready(){
+ if(!ac){
+   ac=new AudioContext({sampleRate:data.rate});
+   master=ac.createGain();master.gain.value=+$('vol').value/100;
+   master.connect(ac.destination);
+ }
+ ac.resume();
+ return loaded??=Promise.all(Object.entries({...data.tracks,dry:data.dry,...Object.fromEntries(data.roles.map(r=>['hit'+r,data.hits[r]]))}).map(async ([r,b])=>{
+   const bytes=Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+   clips[r]=await ac.decodeAudioData(bytes.buffer);
+ })).catch(error=>{$('about').textContent='Unable to decode MP3. Try a recent Chrome or Firefox.';throw error});
+}
+function pos(){return playing?Math.max(0,ac.currentTime-zero):offset}
+function stop(){
+ offset=pos();playing=false;requested=false;
+ for(const s of Object.values(live))s.stop();
+ live={};volume={};$('play').textContent='▶ Play';
+}
+async function start(){
+ if(requested)return;
+ requested=true;$('play').textContent='Loading';
+ await ready();if(!requested)return;
+ hush();
+ if(offset>=lengthSec)offset=0;
+ const when=ac.currentTime+.035;zero=when-offset;
+ for(const r of Object.keys(data.tracks)){
+   let src=ac.createBufferSource(),g=ac.createGain();
+   src.buffer=clips[r];src.connect(g).connect(master);
+   live[r]=src;volume[r]=g;
+   g.gain.value=solo&&solo!==r?0:.88;
+   src.start(when,offset);
+ }
+ playing=true;$('play').textContent='Pause';
+}
+function seekTo(t){const running=playing;stop();offset=t;if(running)start()}
+function explain(r){
+ selected=r;
+ $('compare').hidden=r==='source';
+ const s=data.recipes[r],spans=s.regions.map(k=>k+' '+data.regions[k].map(x=>(x*1000/data.rate).toFixed(1)).join('–')+' ms');
+ $('about').textContent=s.method+'. '+spans.join(' · ');
+}
+async function playHit(r){
+ if(r==='dry'){stop();explain('source')}else explain(r);
+ await ready();
+ hush();
+ shot=ac.createBufferSource();shot.buffer=clips[r==='dry'?r:'hit'+r];
+ const g=ac.createGain();
+ g.gain.value=r==='dry' ? .32/shot.buffer.getChannelData(0).reduce((m,x)=>Math.max(m,Math.abs(x)),.001) : .25;
+ shot.connect(g).connect(master);shot.start();
+}
+$('compare').onclick=async()=>{
+ const r=selected;
+ if(!r||r==='source')return;
+ stop();await ready();hush();
+ const mono=clips.dry.getChannelData(0);
+ let when=ac.currentTime+.035;
+ for(const k of data.recipes[r].regions){
+   const [a,b]=data.regions[k], span=(b-a)/data.rate;
+   const segment=mono.slice(a,b), peak=segment.reduce((m,v)=>Math.max(m,Math.abs(v)),1e-6);
+   const sound=ac.createBuffer(1,segment.length,data.rate);
+   sound.copyToChannel(segment,0);
+   const src=ac.createBufferSource(),g=ac.createGain();
+   src.buffer=sound;src.loop=span<.18;
+   const end=when+Math.min(1.25,Math.max(span,.36));
+   g.gain.setValueAtTime(0,when).linearRampToValueAtTime(.14/peak,when+.01)
+     .setValueAtTime(.14/peak,end-.02).linearRampToValueAtTime(0,end);
+   src.connect(g).connect(master);src.start(when);src.stop(end);audition.push(src);
+   when=end+.12;
+ }
+ const hit=ac.createBufferSource(),gain=ac.createGain();
+ hit.buffer=clips['hit'+r];gain.gain.value=.25;
+ hit.connect(gain).connect(master);hit.start(when+.08);audition.push(hit);
+ $('about').textContent='Playing '+data.recipes[r].regions.join(' + ')+', then '+r+'. Short fragments loop for 0.36 s. Longer ones play up to 1.25 s.';
+};
+function isolate(r){
+ solo=solo===r?null:r;
+ for(const [id,row] of Object.entries(rows)){
+   row.solo.setAttribute('aria-pressed',id===solo);
+   if(volume[id])volume[id].gain.setTargetAtTime(solo&&id!==solo?0:.88,ac.currentTime,.008);
+ }
+ explain(r);
+ if(!playing){const ev=data.events.find(e=>e.role===r&&e.end>offset*data.rate)||data.events.find(e=>e.role===r);
+   offset=Math.max(0,ev.start/data.rate-.04);start()}
+}
+$('play').onclick=()=>requested?stop():start();
+$('dry').onclick=()=>playHit('dry');
+$('reset').onclick=()=>{solo=null;for(const [id,row] of Object.entries(rows))row.solo.setAttribute('aria-pressed','false');seekTo(0)};
+$('seek').oninput=e=>seekTo(+e.target.value*lengthSec);
+document.addEventListener('keydown',e=>{
+ if(e.target.matches('input,textarea'))return;
+ if(e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;
+ if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();$('play').click()}
+ if(/^[1-6]$/.test(e.key))playHit(data.roles[+e.key-1]);
+});
+roles.forEach((r,i)=>{
+ const row=document.createElement('div'); row.className='row';row.style.setProperty('--ink',colors[i]);
+ const hit=document.createElement('button'),roll=document.createElement('canvas'),btn=document.createElement('button');
+ hit.className='hit';hit.textContent=r;hit.onclick=()=>playHit(r==='source'?'dry':r);
+ btn.textContent='Solo';btn.setAttribute('aria-label','Solo '+r);btn.setAttribute('aria-pressed','false');
+ btn.onclick=()=>isolate(r);btn.disabled=!(r in data.tracks);
+ roll.width=1050;roll.height=90;roll.className='roll';
+ roll.onclick=e=>seekTo(e.offsetX/roll.clientWidth*lengthSec);
+ row.append(hit,roll,btn);$('mixer').append(row);
+ const events=data.events.filter(e=>e.role===r);
+ const notes=events.map(e=>e.key);
+ rows[r]={solo:btn,ctx:roll.getContext('2d'),events,lo:Math.min(...notes),hi:Math.max(...notes),color:colors[i]};
+});
+let scene=null;
+// SCENE
+function frame(){
+ if(playing&&pos()>=lengthSec){stop();offset=0}
+ let seconds=pos(),t=seconds*data.rate,ratio=t/data.length;
+ $('readout').textContent=seconds.toFixed(1)+' / '+lengthSec.toFixed(1)+'s';
+ $('seek').value=ratio;
+ for(const [r,q] of Object.entries(rows)){
+  const c=q.ctx;c.clearRect(0,0,1050,90);
+  c.fillStyle=q.color;
+  for(const e of q.events){
+  c.globalAlpha=solo&&solo!==r ? .18 : playing&&t>=e.start&&t<e.end ? 1 : .64;
+   const h=q.hi===q.lo?42:14;
+   c.fillRect(e.start/data.length*1050,q.hi===q.lo?24:9+(q.hi-e.key)*58/(q.hi-q.lo),Math.max(3,(e.end-e.start)/data.length*1050-2),h)
+  }
+  c.globalAlpha=1;c.fillStyle='#fff';c.fillRect(1050*ratio,0,4,90);
+ }
+ const c=$('wave').getContext('2d');c.clearRect(0,0,960,120);
+ c.fillStyle='#716888';data.waveform.forEach((v,i)=>c.fillRect(2*i,59-v*58,2,2+v*116));
+ if(selected){c.fillStyle=colors[roles.indexOf(selected)];c.globalAlpha=.65;
+   for(const k of data.recipes[selected].regions){
+    const [a,b]=data.regions[k];c.fillRect(a/data.samples*960,0,Math.max(4,(b-a)/data.samples*960),120)
+   }c.globalAlpha=1}
+ if(scene)scene(seconds,solo);
+ requestAnimationFrame(frame)
+}
+frame();
+</script></html>

@@ -1,0 +1,331 @@
+"""Small local audio actions and a discoverable command index for agents."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+
+from . import config
+
+
+def _action(args):
+    from . import soundmap
+    from .cli import _check_out_root
+
+    try:
+        if args.cmd == "isolate":
+            from . import isolate
+
+            _check_out_root(args.out.absolute().parent)
+            report = isolate.write(args.src, args.out, start=args.start, seconds=args.seconds,
+                                   method=args.method, device=args.device)
+        elif args.cmd == "diff":
+            from . import difference
+
+            _check_out_root(args.out.absolute().parent)
+            report = difference.write(args.a, args.b, args.out, match=args.match_level,
+                                      offset=args.offset_samples, at=args.at)
+        elif args.cmd == "cats":
+            from . import cats
+
+            _check_out_root(args.out.absolute().parent)
+            report = cats.write(args)
+        elif args.cmd == "episode":
+            from . import episode
+
+            _check_out_root(args.out.absolute().parent)
+            report = episode.write(args)
+        elif args.cmd == "score":
+            from . import score
+
+            _check_out_root(args.out.absolute().parent)
+            report = score.write(args.out, args.style, args.take, args.seconds, args.dialogue,
+                                 args.hook, args.root_note, args.rise)
+        elif args.cmd == "kit":
+            from . import kit
+
+            _check_out_root(args.out.absolute().parent)
+            report = kit.write(args.src, args.out, bpm=args.bpm, start=args.start,
+                               seconds=args.seconds, pads=args.pads)
+        elif args.cmd == "flip":
+            from . import flip
+
+            _check_out_root(args.out.absolute().parent)
+            report = flip.write(
+                args.src,
+                args.out,
+                args.score,
+                args.bpm,
+                not args.no_player,
+                args.expressive,
+            )
+        elif args.cmd == "map":
+            from .pipeline import slugify
+
+            folder = (
+                args.out.absolute()
+                if args.out
+                else config.OUT / (slugify(args.src[0].stem) + "-map")
+            )
+            _check_out_root(folder.parent)
+            report = soundmap.write(args.src, folder, args.window, not args.data_only)
+        elif args.cmd == "neighbors":
+            report = soundmap.neighbors(
+                args.folder,
+                like=args.like,
+                at=args.at,
+                source=args.source,
+                limit=args.limit,
+                other=args.other,
+            )
+        else:
+            report = soundmap.cut(args.src, args.out, args.start, args.end)
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+        raise SystemExit(str(error)) from error
+    print(json.dumps(report, indent=1))
+
+
+def _describe(parser):
+    # One source of truth. New command flags appear without editing a second schema.
+    fields = []
+    for action in parser._actions:
+        if action.dest == "help":
+            continue
+        if isinstance(action, argparse._SubParsersAction):
+            fields.append(
+                dict(commands={k: _describe(p) for k, p in action.choices.items()})
+            )
+            continue
+        fields.append(
+            dict(
+                name=action.dest,
+                flags=action.option_strings,
+                required=action.required,
+                nargs=1 if action.nargs is None else action.nargs,
+                choices=list(action.choices) if action.choices else None,
+                help=action.help,
+                type=getattr(action.type, "__name__", None),
+            )
+        )
+    groups = [
+        dict(one_of=[a.dest for a in group._group_actions], required=group.required)
+        for group in parser._mutually_exclusive_groups
+    ]
+    return dict(usage=parser.format_usage().strip(), arguments=fields, groups=groups)
+
+
+def register(sub):
+    from . import cats
+
+    p = sub.add_parser("isolate", help="extract dialogue from ONE recording, optionally using its own backing loop")
+    p.add_argument("src", type=Path, help="local recording with speech and music or effects")
+    p.add_argument("--start", type=float, default=0, help="start of excerpt in seconds")
+    p.add_argument("--seconds", type=float, help="excerpt duration in seconds")
+    p.add_argument("--method", choices=["auto","dialogue","repeat","faint"], default="auto",
+                   help="auto uses a repeating bed when present, dialogue uses BandIt, repeat skips the model, faint searches a short window")
+    p.add_argument("--device", choices=["auto","cpu","gpu"], default="auto")
+    p.add_argument("-o","--out", type=Path, required=True, help="new folder for voice estimate, remainder, player and evidence")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("diff", help="align two versions of a recording and audition only the changes")
+    p.add_argument("a", type=Path, help="reference audio")
+    p.add_argument("b", type=Path, help="another bounce, encode or edit of the same performance")
+    p.add_argument("--match-level", action="store_true", help="compensate a constant gain and polarity change in B")
+    p.add_argument("--offset-samples", type=int, help="override alignment in 44100 Hz samples, positive if B starts with extra audio")
+    p.add_argument("--at", type=float, help="start the player excerpt here in A, seconds (default near largest change)")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new directory for WAV, JSON and offline listening test")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("score", help="write an editable four-scene score to picture with optional speech ducking")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for MIDI, audio and timing")
+    p.add_argument("--style", choices=["pocket", "orbit", "garage"], default="pocket")
+    p.add_argument("--take", type=int, default=0, help="repeatable arrangement number")
+    p.add_argument("--seconds", type=float, default=16, help="cut length (6 to 60 seconds)")
+    p.add_argument("--dialogue", type=Path, help="an optional voice track starting at frame zero")
+    p.add_argument("--rise", type=float, nargs=3, action="append", default=[],
+                   metavar=("START", "END", "HITS"), help="rise with a picture action and accent its landing")
+    p.add_argument("--hook", type=Path, help="play a local sound as the melody (first 1.5 seconds)")
+    p.add_argument("--root-note", type=int, default=72, help="recorded MIDI note for the hook, default C5")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("kit", help="cut a drum recording into playable pads, SFZ and a new groove")
+    p.add_argument("src", type=Path, help="local drum loop, stem or percussion recording")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for the kit")
+    p.add_argument("--bpm", type=float, default=112, help="tempo of the new pattern (50 to 220)")
+    p.add_argument("--start", type=float, default=0, help="start of the selected audio in seconds")
+    p.add_argument("--seconds", type=float, default=30, help="excerpt length, up to 120 seconds")
+    p.add_argument("--pads", type=int, default=8, help="maximum hits to keep (1 to 12)")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("cats", help=cats.DESCRIPTION)
+    cats.options(p)
+    p.set_defaults(fn=_action)
+    p = sub.add_parser(
+        "episode",
+        help="make a private guess-the-song film, player and editable score from one sound",
+    )
+    p.add_argument("src", type=Path, help="short sound that supplies every instrument")
+    inp = p.add_mutually_exclusive_group(required=True)
+    inp.add_argument(
+        "--score",
+        type=Path,
+        help="MIDI with a lead track and optional kick, snare, hat, bass and keys",
+    )
+    inp.add_argument(
+        "--song", type=Path, help="local steady-tempo song, with an exposed lead"
+    )
+    p.add_argument("--title", required=True, help="answer on the reveal frame")
+    p.add_argument("--artist", required=True, help="artist credit")
+    p.add_argument(
+        "--sound-label", default="sound", help="short label, e.g. meow or clap"
+    )
+    p.add_argument(
+        "--bars",
+        type=int,
+        choices=[4, 8, 12, 16],
+        default=8,
+        help="length of the hook in bars of 4/4",
+    )
+    p.add_argument(
+        "--start-beat",
+        type=float,
+        help="first downbeat of the MIDI hook, zero-based quarter notes",
+    )
+    p.add_argument(
+        "--start",
+        type=float,
+        help="time of the first downbeat of the audio hook, seconds",
+    )
+    p.add_argument("--bpm", type=float, help="song tempo in BPM or MIDI tempo override")
+    p.add_argument(
+        "--no-video",
+        action="store_true",
+        help="make only the score, kit, WAVs and animated player",
+    )
+    p.add_argument(
+        "-o", "--out", type=Path, required=True, help="new private episode folder"
+    )
+    p.set_defaults(fn=_action)
+    p = sub.add_parser(
+        "flip",
+        help="turn one short sound into six playable instruments and render MIDI",
+    )
+    p.add_argument("src", type=Path, help="local 0.1 to 12 second recording")
+    p.add_argument(
+        "--expressive",
+        action="store_true",
+        help="slide the lead into pitch and bend its release",
+    )
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--score",
+        type=Path,
+        help="MIDI tracks named kick, snare, hat, bass, keys, lead or source",
+    )
+    mode.add_argument(
+        "--bpm", type=int, help="demo score tempo from 70 to 180 (default 128)"
+    )
+    p.add_argument(
+        "--no-player", action="store_true", help="skip embedding the audio in Play.html"
+    )
+    p.add_argument("-o", "--out", type=Path, required=True, help="new output folder")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser(
+        "map",
+        help="index short sounds from any local recordings for listening and search",
+    )
+    p.add_argument(
+        "src",
+        type=Path,
+        nargs="+",
+        help="local files in source index order, starting at 0",
+    )
+    p.add_argument(
+        "--window",
+        type=float,
+        default=0.5,
+        help="seconds per region from 0.1 to 10 (default 0.5)",
+    )
+    p.add_argument(
+        "--data-only",
+        action="store_true",
+        help="omit the audio player and keep just CSV, JSON and NumPy",
+    )
+    p.add_argument("-o", "--out", type=Path, help="new sound map folder")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser(
+        "neighbors",
+        help="retrieve similar sounds by region id or time from a saved map",
+    )
+    p.add_argument("folder", type=Path)
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--like", type=int, help="zero-based region id")
+    g.add_argument("--at", type=float, help="seconds in the selected source")
+    p.add_argument(
+        "--source", type=int, default=0, help="zero-based source for --at (default 0)"
+    )
+    p.add_argument(
+        "--other", action="store_true", help="only return matches in different files"
+    )
+    p.add_argument(
+        "--limit",
+        type=int,
+        default=6,
+        help="number of matches from 1 to 100 (default 6)",
+    )
+    p.set_defaults(fn=_action)
+    p = sub.add_parser(
+        "cut", help="extract a time range or transcode an audio file with FFmpeg"
+    )
+    p.add_argument("src", type=Path)
+    p.add_argument(
+        "--start", type=float, default=0.0, help="seconds from start (default 0)"
+    )
+    p.add_argument(
+        "--end", type=float, help="stop time in seconds (default end of source)"
+    )
+    p.add_argument(
+        "-o",
+        "--out",
+        type=Path,
+        required=True,
+        help="new WAV, AIFF, FLAC, MP3, M4A, OGG or Opus file",
+    )
+    p.set_defaults(fn=_action)
+
+    def tools(args):
+        visible = {
+            a.dest: a.help
+            for a in sub._choices_actions
+            if not (a.help or "").startswith("(internal)")
+        }
+        if args.command:
+            if args.command not in visible:
+                raise SystemExit("Unknown command. Run rea-audio tools for the list.")
+            result = dict(
+                command=args.command,
+                description=visible[args.command],
+                **_describe(sub.choices[args.command]),
+            )
+        else:
+            result = dict(
+                schema="rea-audio/tools/1",
+                commands=visible,
+                detail="rea-audio tools COMMAND",
+                examples=[
+                    "cats",
+                    "cats song.wav --title Hook -o my-cats",
+                    'episode meow.wav --score hook.mid --title "My song" --artist "My band" -o quiz',
+                    "flip knock.wav -o band",
+                    "kit drums.wav -o pads",
+                    "voice performance.wav --reference reference.wav -o take",
+                    "map one.wav two.wav -o sounds",
+                    "neighbors sounds --at 1.5 --other",
+                    "cut two.wav --start 1.5 --end 2.0 -o clip.flac",
+                ],
+            )
+        print(json.dumps(result, indent=1))
+
+    p = sub.add_parser(
+        "tools", help="show available commands or a command's arguments as JSON"
+    )
+    p.add_argument("command", nargs="?")
+    p.set_defaults(fn=tools)

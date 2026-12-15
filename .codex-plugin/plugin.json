@@ -1,0 +1,40 @@
+{
+  "name": "rea-audio",
+  "version": "0.1.0",
+  "description": "Break down music, speech and effects by ear and measurement. Explore the parts, inspect the evidence in AUDIO.md and build an editable remake.",
+  "author": {
+    "name": "TerraByte-Dev"
+  },
+  "homepage": "https://github.com/TerraByte-Dev/rea-audio",
+  "repository": "https://github.com/TerraByte-Dev/rea-audio",
+  "license": "Apache-2.0",
+  "keywords": [
+    "audio",
+    "remake",
+    "music",
+    "sound-design",
+    "transcription",
+    "MIDI"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "rea-audio",
+    "logo": "./.claude-plugin/icon.png",
+    "composerIcon": "./.claude-plugin/icon.png",
+    "shortDescription": "Hear each part of a recording and learn how to remake it",
+    "longDescription": "Break down music, speech and effects by ear and measurement. Explore the parts, inspect the evidence in AUDIO.md and build an editable remake. Requires Python 3.11 or 3.12 and ffmpeg. Start with the local quick pass on a steady beat, or run setup for full analysis.",
+    "developerName": "TerraByte-Dev",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/TerraByte-Dev/rea-audio",
+    "defaultPrompt": [
+      "Break down this song and show me what changes at the drop.",
+      "Give me an editable kit for this recording.",
+      "Analyze the delivery of this speech."
+    ]
+  }
+}

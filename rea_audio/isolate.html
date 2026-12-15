@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Under the mix · rea-audio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101413;color:#ebece6;font:15px/1.45 system-ui;--hot:#cdfb80;--dim:#a8b5ae}
+main{margin:clamp(24px,7vh,80px) auto;width:min(90vw,870px)}
+header,footer,.row{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap}
+header,footer,time,small{font:13px/1.5 monospace;color:var(--dim)}b{color:var(--hot)}
+header{border-bottom:1px solid #3a4240;padding-bottom:16px}
+h1{font-size:clamp(42px,8vw,90px);letter-spacing:-.06em;line-height:1;margin:40px 0 18px}
+p{max-width:63ch;margin:12px 0 24px;color:#becac0}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+button{font:600 15px system-ui;color:inherit;background:#242c29;border:0;border-radius:5px;padding:14px;cursor:pointer}
+button[aria-pressed=true],#go{color:#141714;background:var(--hot)}#go{min-width:104px}
+button:focus-visible,section:focus-within{outline:2px solid #ffd5a0;outline-offset:4px}
+section{position:relative;margin:20px 0;background:#181f1c}
+canvas{display:block;width:100%;height:clamp(165px,32vh,290px)}
+input,i{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:crosshair;margin:0}
+i{background:white;width:1px;opacity:.9;pointer-events:none}
+footer{border-top:1px solid #3a4240;margin-top:36px;padding-top:16px}#status{color:#ffbb87}
+@media(max-width:540px){nav button{font-size:13px;padding:13px 3px}time,small,footer{font-size:11px}.row{gap:7px}#go{min-width:72px}}
+</style>
+<main><header><b>rea-audio</b><span>01 FILE / 03 VIEWS</span></header>
+<h1>Under the mix.</h1>
+<p id="intro">Hear the same passage three ways. Switch mid-sentence to check which sounds stayed with the voice.</p>
+<nav aria-label="Listen"><button>Mix</button><button>Dialogue</button><button>Remainder</button></nav>
+<section><canvas></canvas><i></i><input type="range" min="0" max="1000" value="0" aria-label="Position in loop"></section>
+<div class="row"><button id="go">Play</button><time></time><small></small></div>
+<footer><span id="status"></span><span id="method"></span></footer>
+<p id="note"></p></main>
+<script>
+const data=__PLAYER__, q=s=>document.querySelector(s), btns=[...document.querySelectorAll('nav button')];
+const samples=data.clips.map(c=>new Int16Array(Uint8Array.from(atob(c.wav),x=>x.charCodeAt(0)).buffer,44));
+const duration=samples[0].length/48000;
+let ctx, buffers, nodes=[], mode=0, offset=0, zero=0, frame=0;
+if(data.method==='repeat'){
+ btns[1].textContent='Foreground';q('#intro').textContent='Hear what changes across repeats of the same backing. Other differences may come through too.';
+}
+q('#status').textContent=data.status;
+q('#method').textContent=data.method+' / mono';
+q('#note').textContent=(data.status==='weak estimate'?'Very little signal was isolated. Do not treat fragments as intelligible words. ':'')+'The player adjusts each part for listening. The WAVs retain their original levels. The estimate measures '+data.relative+' dB relative to the full mix.';
+function draw(){
+ const c=q('canvas'),g=c.getContext('2d'),w=c.width=Math.ceil(c.offsetWidth*devicePixelRatio),h=c.height=Math.ceil(c.offsetHeight*devicePixelRatio);
+ const step=Math.max(2,Math.round(w/290));
+ samples.forEach((s,j)=>{
+   const mid=h*(j+.5)/3;
+   g.fillStyle=mode===j?'#cdfb80':'#677e72';
+   for(let i=0;i<w;i+=step){
+     let level=0;
+     for(let k=Math.floor(i*s.length/w);k<Math.min(s.length,(i+step)*s.length/w);k++)level=Math.max(level,Math.abs(s[k]));
+     const half=Math.max(1,level*h/158000);
+     g.fillRect(i,mid-half,step-1,half*2);
+   }
+ });
+}
+function select(i){
+ mode=i;
+ btns.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+ nodes.forEach(({gain},j)=>gain.gain.setTargetAtTime(i===j?1:0,ctx.currentTime,.006));
+ const v=data.clips[mode].db;
+ q('small').textContent='Monitor '+(v>0?'+':'')+v.toFixed(1)+' dB';draw();
+}
+function now(){return nodes.length?Math.max(0,ctx.currentTime-zero)%duration:offset}
+function tick(){
+ const t=now();q('input').value=t*1000/duration;q('i').style.left=t*100/duration+'%';
+ q('time').textContent=(data.start+t).toFixed(2)+' s';
+ if(nodes.length)frame=requestAnimationFrame(tick);
+}
+function pause(){
+ offset=now();cancelAnimationFrame(frame);
+ for(const {src,gain} of nodes){src.stop();gain.disconnect()}
+ nodes=[];q('#go').textContent='Play';tick();
+}
+function play(){
+ if(nodes.length)return;
+ ctx??=new AudioContext();ctx.resume();
+ buffers??=samples.map(s=>{
+  const b=ctx.createBuffer(1,s.length,48000), out=b.getChannelData(0);
+  for(let i=0;i<s.length;i++)out[i]=s[i]/32768;
+  return b;
+ });
+ const when=ctx.currentTime+.02;zero=when-offset;
+ nodes=buffers.map(buffer=>{
+   const src=ctx.createBufferSource(),gain=ctx.createGain();gain.gain.value=0;
+   src.buffer=buffer;src.loop=true;src.connect(gain).connect(ctx.destination);src.start(when,offset);
+   return {src,gain};
+ });
+ select(mode);q('#go').textContent='Pause';tick();
+}
+btns.forEach((b,i)=>b.onclick=()=>{select(i);play()});
+q('#go').onclick=()=>nodes.length?pause():play();
+q('input').oninput=e=>{const playAfter=nodes.length,next=duration*e.target.value/1000;pause();offset=next%duration;playAfter?play():tick()};
+if(data.method==='faint')q('#intro').textContent='This search can isolate fragments and can mistake musical sounds for words. Check against the mix before drawing conclusions.';
+if(data.grid){
+ const note=document.createElement('p');
+ note.textContent=data.grid.interpretation+' '+data.grid.regions.map(r=>r.start.toFixed(2)+'–'+r.end.toFixed(2)+' s').join(' · ');
+ q('#note').before(note);
+}
+document.onvisibilitychange=()=>{if(document.hidden)pause()};window.onresize=draw;select(0);tick();
+</script></html>

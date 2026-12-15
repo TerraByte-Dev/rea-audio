@@ -1,0 +1,66 @@
+# rea-audio — .gitignore
+# Scaffolded 2026-12-11. Rule: track the program and the checks that prove it works; ignore its
+# inputs and outputs. Tests are NEVER ignored. Every exclusion below says what it holds and how
+# to get it back — an excluded path with no explanation is a landmine for the next reader.
+
+# --- Dependency trees (regenerate: the package manager's install command) ---
+node_modules/
+.venv/
+venv/
+/vendor/
+
+# --- Build output (regenerate: the build command) ---
+dist/
+build/
+out/
+target/
+.next/
+__pycache__/
+*.pyc
+
+# --- Local databases and their sidecars (regenerate: the app's migration/seed step) ---
+*.db
+*.sqlite
+*.sqlite3
+*-wal
+*-shm
+
+# --- Logs, caches, coverage (disposable) ---
+*.log
+.cache/
+.pytest_cache/
+.turbo/
+coverage/
+
+# --- Editor and OS noise ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Dev diary and local scratch (.dev/DIARY.md): never committed, by design ---
+.dev/
+
+# --- Secrets and machine-local config. NEVER commit these. ---
+# Real values live in Windows Credential Manager; code reads them from the environment.
+.env
+.env.*
+!.env.example
+*.local.json
+config.local.*
+*.pem
+*.key
+
+# --- Large regenerable assets ---
+# Delete this block if the project has none. If you keep it, say here what generates them.
+# Committed code that loads an asset BY NAME means that asset is not an input — it is part of
+# the program, and ignoring it makes a fresh clone broken. Track those.
+
+# --- rea-audio specifics ---
+# Runner venv for models PianoReel doesn't have (lv-chordia, ADTOF, PANNs): rebuild per docs/setup.md
+.venv-extra/
+# Local eval audio + labels name copyrighted songs; only the results table is committed
+eval/*
+!eval/RESULTS.md
+# out/ (above) contains per-track breakdowns, stems, MIDI. Regenerate: rea-audio run <src>
+*.egg-info/
