@@ -38,6 +38,8 @@ For a musical breakdown, answer the relevant questions in plain language.
    enough that the tools can read them (AUDIO.md says when they can't).
 5. **How do I rebuild it?** An LMMS project, a drag-in kit for FL Studio / Ableton / Logic, MIDI
    per part, a piano file for Keys, a prompt plan; REAPER on request.
+   For a piano part someone will play, follow [arranging for two hands](references/arranging.md):
+   name the core sound, move whole phrases, keep the left hand light, then judge it by ear.
 6. **How was it recorded, and how do I get that sound?** The medium~ (carrier and era, with its
    evidence), the measured band / hiss / hum / crackle, and one command that puts that carrier on
    the user's own recording.

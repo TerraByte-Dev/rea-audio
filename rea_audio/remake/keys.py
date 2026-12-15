@@ -6,7 +6,11 @@ the logic that works from melody + chords + sections. That arranger also used an
 here, so those two steps are gone and the bass is the chord's own (bass_pc, so slash chords keep
 their bass).
 - Right hand: the sung line is the tune. The instrumental lead plays only where the voice rests for
-  2 beats or more. Each phrase (split at rests of a beat or more) sits in one octave around Bb4 (70).
+  2 beats or more. Each phrase (split at rests of a beat or more) sits in one octave around Bb4 (70),
+  moved as a whole so its shape survives. A phrase near enough to Bb4 in its neighbour's octave stays
+  there: two phrases a step apart must not land an octave apart (a jump the song never made), while
+  a phrase detected an octave off is still brought back. With REA_AUDIO_KEYBOARD (49, 61, 76 or 88
+  keys) a phrase that runs off the keyboard moves whole by octaves; no single note is folded.
 - Left hand: a pattern per section label, bass from E2 up, on half-bars:
   - intro/verse/outro: root + 5th, held;
   - pre-chorus/interlude: root + 5th on each half-bar;
@@ -49,6 +53,14 @@ CLASH = (1, 11, 13)                       # m2, M7, m9 under the tune
 ENERGY = {"intro": "low", "verse": "low", "outro": "low", "pre-chorus": "mid", "interlude": "mid", "chorus": "high"}
 HALF_TIME_ABOVE = 160                     # BPM
 RH_VEL, LH_VEL = 96, 70
+CENTER = 70                               # Bb4: where the tune sits
+NEAR = 9                                  # semitones from CENTER a phrase may sit to keep its neighbour's octave
+KEYBOARDS = {"49": (36, 84), "61": (36, 96), "76": (28, 103), "88": (21, 108)}   # lowest, highest MIDI note
+
+
+def keyboard() -> tuple[int, int]:
+    """(lowest, highest) MIDI note of the player's keyboard: REA_AUDIO_KEYBOARD, else a full 88."""
+    return KEYBOARDS.get(os.environ.get("REA_AUDIO_KEYBOARD", "88").strip(), KEYBOARDS["88"])
 
 
 def _chord(root_pc: int, quality: str, bass_pc: int | None) -> tuple[int, set[int], int]:
@@ -138,12 +150,22 @@ def melody(track: dict, g: Grid) -> list[tuple[int, int, int]]:
             cur = []
         cur.append(b)
     phrases.append(cur)
-    mel = []
+    lo, hi = keyboard()
+    mel, prev = [], None
     for ph in phrases:
         ps = sorted(p for _, p, _ in ph)
         med = (ps[(len(ps) - 1) // 2] + ps[len(ps) // 2]) / 2
-        k = 12 * round((70 - med) / 12)
+        k = 12 * round((CENTER - med) / 12)
+        if prev is not None:                                  # stay beside the last phrase when that is near enough
+            near = [x for x in (k - 12, k, k + 12) if abs(med + x - CENTER) <= NEAR]
+            if near:
+                k = min(near, key=lambda x: abs(med + x - prev))
+        while ps[-1] + k > hi and ps[0] + k - 12 >= lo:     # off the keyboard: the whole phrase moves
+            k -= 12
+        while ps[0] + k < lo and ps[-1] + k + 12 <= hi:
+            k += 12
         mel += [(s, p + k, e) for s, p, e in ph]
+        prev = med + k
     return mel
 
 
