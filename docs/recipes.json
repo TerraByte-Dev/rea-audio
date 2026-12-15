@@ -27,6 +27,15 @@
     "pull-a-kit-out-of-a-loop"
   ],
   [
+    "motion",
+    "Animate a sound",
+    "Can a drum break build a city?",
+    "Analyze my local audio or Night Bus. Use the city example in scripts/conductor/README.md to grow one building per attack while space remains. Check the first and last hits against the picture.",
+    "rea-audio motion docs/mix.wav --fps 30 -o drives",
+    "The optional renderer requires ModernGL and OpenGL 3.3. The frame data also works in other engines.",
+    "drive-an-animation"
+  ],
+  [
     "arrange",
     "Play on 49 keys",
     "Can I keep that climb on a smaller keyboard?",

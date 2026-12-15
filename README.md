@@ -2,7 +2,7 @@
 
 **Reverse engineer audio with your coding agent.** Give it a recording and ask why the drop hits, where a riff returns or how to play that sound on a keyboard. Get timestamped evidence, audio you can solo and files you can edit.
 
-[**Open the listening room →**](https://terrabyte-dev.github.io/rea-audio/) · [14 agent prompts](https://terrabyte-dev.github.io/rea-audio/#recipes) · [Quick start](#start-with-your-agent) · [Command guide](GUIDE.md) · [Agent skill](skills/rea-audio/SKILL.md)
+[**Open the listening room →**](https://terrabyte-dev.github.io/rea-audio/) · [15 agent prompts](https://terrabyte-dev.github.io/rea-audio/#recipes) · [Quick start](#start-with-your-agent) · [Command guide](GUIDE.md) · [Agent skill](skills/rea-audio/SKILL.md)
 
 [![Three listening experiments. Click to compare exports, remove a buzz or build a drum kit.](docs/listen.gif)](https://terrabyte-dev.github.io/rea-audio/)
 
@@ -13,6 +13,16 @@
 | [Compare your own WAVs](https://terrabyte-dev.github.io/rea-audio/#diff) · Select **Use my files**. The first 30 seconds stay in your tab. | [Align full takes and export the difference](#what-changed-between-two-recordings) |
 | [Remove the buzz](https://terrabyte-dev.github.io/rea-audio/#restore) · Switch to **Removed** and listen for any missing music. | [Reproduce the repair](#repair-an-existing-recording) |
 | [Cut a drum break](https://terrabyte-dev.github.io/rea-audio/#kit) · Hear a new beat made from four slices. | [Play the sequencer](https://terrabyte-dev.github.io/rea-audio/Pads.html) · [Download WAVs + SFZ + MIDI](https://terrabyte-dev.github.io/rea-audio/Pocket.zip) |
+
+## One WAV, four worlds
+
+[Drive an animation with sound](scripts/conductor/README.md). Drop a marble on piano attacks, grow a city with a drum break, fly a pixel ship with a voice or draw patterns in virtual sand. All four scenes can use the [same eight seconds of audio](docs/mix.wav).
+
+```sh
+uv run --python 3.11 rea-audio motion docs/mix.wav --fps 30 -o drives
+```
+
+That gives you 240 frames of controls, plus edit markers and MIDI triggers. Use them in your own engine or [render the four examples](scripts/conductor/README.md).
 
 ## From a band to a 49-key piano
 

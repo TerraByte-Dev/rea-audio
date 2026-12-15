@@ -15,7 +15,12 @@ def _action(args):
     from .cli import _check_out_root
 
     try:
-        if args.cmd == "cues":
+        if args.cmd == "motion":
+            from . import motion
+
+            _check_out_root(args.out.absolute().parent)
+            report = motion.write(args.src, args.out, args.fps)
+        elif args.cmd == "cues":
             from . import cues
 
             _check_out_root(args.out.absolute().parent)
@@ -133,6 +138,12 @@ def _describe(parser):
 
 def register(sub):
     from . import cats
+
+    p = sub.add_parser("motion", help="extract frame controls, spectral changes and timed hits for animation")
+    p.add_argument("src", type=Path, help="local media with sound, up to 120 seconds")
+    p.add_argument("--fps", type=int, choices=[24,25,30,48,50,60], default=30)
+    p.add_argument("-o", "--out", required=True, type=Path, help="fresh control folder")
+    p.set_defaults(fn=_action)
 
     p = sub.add_parser("cues", help="find quiet edits and turn attacks into labels, WebVTT and MIDI triggers")
     p.add_argument("src", type=Path, help="local audio or video with an audio stream")
@@ -355,6 +366,7 @@ def register(sub):
                 detail="rea-audio tools COMMAND",
                 examples=[
                     "run song.wav --quick --playable",
+                    "motion take.wav --fps 30 -o animation",
                     "cues recording.wav -o markers",
                     "arrange melody.mid --range 36 84 -o piano",
                     "restore old-take.wav -o restored",

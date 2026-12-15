@@ -4,6 +4,10 @@
 
 Run commands from the checkout with your environment active, or prefix `rea-audio` commands with `uv run --python 3.11`. Most exports need a fresh destination.
 
+### Drive an animation
+
+Use [sound as motion input](scripts/conductor/README.md) for four renderers, frame controls, setup and limits.
+
 ### Arrange a piano part
 
 [Play the four-bar study](https://terrabyte-dev.github.io/rea-audio/#arrange) · [How to listen and simplify](skills/rea-audio/references/arranging.md)

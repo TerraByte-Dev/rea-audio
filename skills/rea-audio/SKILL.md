@@ -15,6 +15,10 @@ make the decisive comparison easy to play.
 For a reusable drum kit, try `rea-audio kit drums.wav --pads 4 -o pads`. Check
 `Pads.html` and the source times in `kit.json` against the input. Deliver the SFZ,
 one-shots and MIDI together. The two-bar pattern is new and slices may contain bleed.
+When the audio drives the picture, use [motion controls](../../scripts/conductor/README.md).
+Analyze once with `rea-audio motion`. Bind an audible property to a visible action,
+check a handful of frames against the sound, then render. The peak bin can be a harmonic.
+
 For piano arrangements use `rea-audio arrange` on a melody MIDI or saved breakdown.
 See [keyboard choices](../../GUIDE.md#arrange-a-piano-part) and [musical judgment](references/arranging.md).
 Keep the source line and compare both hands. Flag octave changes at phrase joins.
