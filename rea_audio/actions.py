@@ -15,7 +15,17 @@ def _action(args):
     from .cli import _check_out_root
 
     try:
-        if args.cmd == "isolate":
+        if args.cmd == "cues":
+            from . import cues
+
+            _check_out_root(args.out.absolute().parent)
+            report = cues.write(args.src, args.out, args.gap, args.threshold, args.bpm, args.regions)
+        elif args.cmd == "arrange":
+            from . import arrange
+
+            _check_out_root(args.out.absolute().parent)
+            report = arrange.write(args)
+        elif args.cmd == "isolate":
             from . import isolate
 
             _check_out_root(args.out.absolute().parent)
@@ -123,6 +133,27 @@ def _describe(parser):
 
 def register(sub):
     from . import cats
+
+    p = sub.add_parser("cues", help="find quiet edits and turn attacks into labels, WebVTT and MIDI triggers")
+    p.add_argument("src", type=Path, help="local audio or video with an audio stream")
+    p.add_argument("--regions", action="store_true", help="trigger once per sound region separated by quiet gaps")
+    p.add_argument("--gap", type=float, default=.35, help="minimum quiet window in seconds")
+    p.add_argument("--threshold", type=float, help="quiet ceiling in dBFS (default adapts to input)")
+    p.add_argument("--bpm", type=float, default=120, help="MIDI clock only, preserves elapsed seconds")
+    p.add_argument("-o", "--out", type=Path, required=True, help="fresh destination")
+    p.set_defaults(fn=_action)
+
+    p = sub.add_parser("arrange", help="turn a mono MIDI melody or song breakdown into two piano arrangements")
+    p.add_argument("src", type=Path, help="melody MIDI or folder containing track.json")
+    p.add_argument("--track", type=int, help="zero-based MIDI track number")
+    p.add_argument("--backing", action="store_true", help="estimate chords from other pitched MIDI tracks")
+    p.add_argument("--range", dest="bounds", type=int, nargs=2, metavar=("LOW", "HIGH"),
+                   help="inclusive MIDI limits, e.g. 36 84 for C2 to C6")
+    p.add_argument("--breaks", type=float, nargs="+", default=[], help="extra phrase breaks in beats from zero")
+    p.add_argument("--chords", nargs="+", help="one symbol per bar, e.g. C G/B Am F,G (use ? to infer)")
+    p.add_argument("--listen", action="store_true", help="also render piano WAVs using local FluidSynth and GM bank")
+    p.add_argument("-o", "--out", type=Path, required=True, help="fresh folder for MIDI and Arrangement.json")
+    p.set_defaults(fn=_action)
 
     p = sub.add_parser("isolate", help="extract dialogue from ONE recording, optionally using its own backing loop")
     p.add_argument("src", type=Path, help="local recording with speech and music or effects")
@@ -324,6 +355,8 @@ def register(sub):
                 detail="rea-audio tools COMMAND",
                 examples=[
                     "run song.wav --quick --playable",
+                    "cues recording.wav -o markers",
+                    "arrange melody.mid --range 36 84 -o piano",
                     "restore old-take.wav -o restored",
                     "diff first.wav second.wav -o changes",
                     "picture examples/question.json -o answer",

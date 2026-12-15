@@ -52,7 +52,7 @@ input[type=file]{max-width:90%}
 #result{padding-top:14px}
 @media(max-width:680px){
 body{font-size:12px}header,header div,header div:first-child,nav{gap:12px;font-size:12px}
-header{padding:18px 4vw}nav{margin-top:16px;justify-content:space-around}
+header{padding:18px 4vw}nav{margin-top:16px;justify-content:space-between;gap:4px;font-size:clamp(10px,2.85vw,12px)}
 h1{margin-top:24px}h2{font-size:28px}
 .deck{gap:6px;margin:18px 0 14px}.deck button{padding:12px 7px}#play{min-width:68px}
 #actions{gap:0 14px}#book{display:block}

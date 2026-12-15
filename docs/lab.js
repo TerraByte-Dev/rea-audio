@@ -7,6 +7,9 @@ const views = {
   restore: ['Lose the hum.', 'One noisy keyboard take. Listen to what came out of it.',
     ['Noisy','Repaired','Removed'], ['noisy','Restored','Removed'],
     'We added an electrical buzz to the keys. The detector found 60, 120, 180 and 240 Hz in both channels. Listen for lost notes in Removed.'],
+  arrange: ['Keep the climb.', 'A band score on 49 keys. Hear the same tune with two different left hands.',
+    ['Held','Answer','Melody'], ['Held','Answer','Melody'],
+    'Both phrases move down one octave together. At 9.33 seconds the bass changes from F to G while the top note rings. Try Answer to hear the left hand play between attacks.'],
   kit: ['Cut a playable kit.', 'One drum loop. Four slices. A new pattern at 120 BPM.',
     ['Break','New beat'], ['break','Groove'],
     'The sampler chose a kick, snare, hat and percussion hit from Pocket Break. Take the WAVs, SFZ, MIDI and slice times into your DAW.']
@@ -34,9 +37,9 @@ function route() {
   el('h1').textContent = title
   el('#hint').textContent = hint
   el('#status').textContent = note
-  el('#song').textContent = id==='kit' ? 'Pocket Break / 120 BPM' : 'Night Bus / 120 BPM'
+  el('#song').textContent = id==='arrange' ? 'Four bars / 90 BPM' : id==='kit' ? 'Pocket Break / 120 BPM' : 'Night Bus / 120 BPM'
   elapsed = 0
-  seek.max = duration = id==='kit' ? 4 : 8
+  seek.max = duration = id==='arrange' ? 12 : id==='kit' ? 4 : 8
   el('#tracks').replaceChildren()
   labels.forEach((label,i)=>{
     const b = document.createElement('button')
@@ -54,6 +57,7 @@ function route() {
     if(!el('#local').hidden) el('#local').scrollIntoView({block:'nearest'})
   })
   if(id==='diff') action('Written MIDI ↓','Lead.mid').download = ''
+  if(id==='arrange') action('Band + piano MIDI ↓','Piano.zip')
   if(id==='kit'){
     action('Play pads ↗','Pads.html')
     action('Kit + MIDI ↓','Pocket.zip')
@@ -196,7 +200,32 @@ el('#subtract').onclick = async()=>{
 }
 // Cache the point cloud for each measured envelope. Only the scan line moves.
 const field=document.createElement('canvas')
-let last
+let last, roll
+function pianoRoll(notes,w,h,sec,scale){
+  if(canvas.width!==w || canvas.height!==h){canvas.width=w;canvas.height=h}
+  last=null
+  const g=canvas.getContext('2d')
+  g.clearRect(0,0,w,h)
+  g.font=12*scale+'px monospace'
+  for(const [beat,label] of [[0,'C'],[4,'G/B'],[8,'Am'],[12,'F'],[14,'G']]){
+    const x=w*beat/18
+    g.fillStyle='#443221'
+    g.fillRect(x,h*.12,scale,h*.83)
+    g.fillStyle='#ffbf85'
+    g.fillText(label,x+4*scale,h*.1)
+  }
+  for(const [a,b,key,hand] of notes){
+    const on=a<=sec && sec<b
+    g.shadowBlur=on ? 16*scale : 0
+    g.shadowColor=hand ? '#ff651c' : '#ffaa55'
+    g.fillStyle=on ? '#fff3cc' : hand ? '#d76935' : '#ffc385'
+    g.fillRect(w*a/12,h*(.18+(74-key)*.022),Math.max(1,w*(b-a)/12-2*scale),h*.019)
+  }
+  g.shadowBlur=0
+  g.fillStyle='#fff5d2'
+  g.fillRect(w*sec/12,h*.13,scale,h*.82)
+}
+fetch('roll.json').then(r=>r.json()).then(data=>{roll=data;draw()})
 function draw(){
   const data=local ? local[take] : peaks[views[id][3][take]]
   const ratio=Math.min(devicePixelRatio,2)
@@ -205,6 +234,7 @@ function draw(){
   const sec=position()
   seek.value=sec
   el('#clock').textContent=sec.toFixed(2)+' / '+duration.toFixed(2)+' s'
+  if(id==='arrange') return pianoRoll(roll?.[views[id][3][take]] || [],w,h,sec,ratio)
   if(!data) return
   if(last!==data || canvas.width!==w || canvas.height!==h){
     last=data

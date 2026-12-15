@@ -15,6 +15,12 @@ make the decisive comparison easy to play.
 For a reusable drum kit, try `rea-audio kit drums.wav --pads 4 -o pads`. Check
 `Pads.html` and the source times in `kit.json` against the input. Deliver the SFZ,
 one-shots and MIDI together. The two-bar pattern is new and slices may contain bleed.
+For piano arrangements use `rea-audio arrange` on a melody MIDI or saved breakdown.
+See [keyboard choices](../../GUIDE.md#arrange-a-piano-part) and [musical judgment](references/arranging.md).
+Keep the source line and compare both hands. Flag octave changes at phrase joins.
+For edit points or audio-driven events use [cues](../../GUIDE.md#find-edit-points-and-trigger-sounds).
+Audition quiet regions for tails and soft speech. Use Triggers.mid to drive an instrument.
+
 For timed actions in a video use [music for a cut](references/picture.md).
 Pass a Studio cue sheet or write the notes directly. Listen with the picture,
 protect the meaningful sounds and compare the encoded result at matched volume.

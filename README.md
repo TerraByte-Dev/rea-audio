@@ -2,7 +2,7 @@
 
 **Reverse engineer audio with your coding agent.** Give it a recording and ask why the drop hits, where a riff returns or how to play that sound on a keyboard. Get timestamped evidence, audio you can solo and files you can edit.
 
-[**Open the listening room →**](https://terrabyte-dev.github.io/rea-audio/) · [12 agent prompts](https://terrabyte-dev.github.io/rea-audio/#recipes) · [Quick start](#start-with-your-agent) · [Command guide](GUIDE.md) · [Agent skill](skills/rea-audio/SKILL.md)
+[**Open the listening room →**](https://terrabyte-dev.github.io/rea-audio/) · [14 agent prompts](https://terrabyte-dev.github.io/rea-audio/#recipes) · [Quick start](#start-with-your-agent) · [Command guide](GUIDE.md) · [Agent skill](skills/rea-audio/SKILL.md)
 
 [![Three listening experiments. Click to compare exports, remove a buzz or build a drum kit.](docs/listen.gif)](https://terrabyte-dev.github.io/rea-audio/)
 
@@ -13,6 +13,12 @@
 | [Compare your own WAVs](https://terrabyte-dev.github.io/rea-audio/#diff) · Select **Use my files**. The first 30 seconds stay in your tab. | [Align full takes and export the difference](#what-changed-between-two-recordings) |
 | [Remove the buzz](https://terrabyte-dev.github.io/rea-audio/#restore) · Switch to **Removed** and listen for any missing music. | [Reproduce the repair](#repair-an-existing-recording) |
 | [Cut a drum break](https://terrabyte-dev.github.io/rea-audio/#kit) · Hear a new beat made from four slices. | [Play the sequencer](https://terrabyte-dev.github.io/rea-audio/Pads.html) · [Download WAVs + SFZ + MIDI](https://terrabyte-dev.github.io/rea-audio/Pocket.zip) |
+
+## From a band to a 49-key piano
+
+[**Play the piano roll**](https://terrabyte-dev.github.io/rea-audio/#arrange) · [Download all four MIDI files](https://terrabyte-dev.github.io/rea-audio/Piano.zip) · [Rebuild it](GUIDE.md#arrange-a-piano-part)
+
+A melody climbs past the top key. Folding just the high D down an octave breaks the climb. Move both phrases together and the peak survives. Switch between **Held** and **Answer**. The right hand stays identical while the left hand changes rhythm. At 9.33 seconds, listen for the bass moving under the last note.
 
 ## Start with your agent
 
@@ -33,6 +39,8 @@ Verify the files and tell me which conclusions are estimates.
 
 | Start with | Ask your agent | Open or reuse |
 | --- | --- | --- |
+| A voice memo or video | [Where can I fit a sound effect?](GUIDE.md#find-edit-points-and-trigger-sounds) | Quiet windows, Audacity labels and WebVTT cues |
+| An object tapping a desk | [Turn my timing into a percussion track.](GUIDE.md#find-edit-points-and-trigger-sounds) | MIDI triggers with the original attack timing |
 | A song | [What changed in the last chorus?](GUIDE.md#try-a-song-without-model-downloads) | [AUDIO.md](docs/audiomd.md), section times, estimated chords and notes |
 | A guitar phrase | [Find the same riff in another key.](GUIDE.md#find-a-riff-in-a-recording) | Ranked matches with timestamps |
 | A recording session | [Find a similar knock in another take.](GUIDE.md#give-an-agent-a-recording) | A searchable sound map and cut clips |

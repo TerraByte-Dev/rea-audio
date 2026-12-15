@@ -130,7 +130,7 @@ def _snapped(notes: list[dict], g: Grid) -> list[tuple[int, int, int]]:
     return [(s, p, min(e, xs[k + 1][0]) if k + 1 < len(xs) else e) for k, (s, p, e) in enumerate(xs)]
 
 
-def melody(track: dict, g: Grid) -> list[tuple[int, int, int]]:
+def melody(track: dict, g: Grid, *, center=True) -> list[tuple[int, int, int]]:
     """Right hand: (step, pitch, end step). Vocal first; the instrumental lead fills rests of 2+ beats."""
     notes = track.get("_notes", {}).get("melody", [])
     voc = _snapped([n for n in notes if n.get("part") == "vocal"], g)
@@ -143,6 +143,8 @@ def melody(track: dict, g: Grid) -> list[tuple[int, int, int]]:
     gaps = [(a, b) for a, b in gaps if b - a >= 2 * BEAT]
     out = sorted(voc + [x for x in ins if any(a <= x[0] and x[2] <= b for a, b in gaps)])
     out = [(s, p, min(e, out[k + 1][0]) if k + 1 < len(out) else e) for k, (s, p, e) in enumerate(out)]
+    if not center:
+        return out
     phrases, cur = [], [out[0]]                               # one octave per phrase (split at rests >= a beat)
     for a, b in zip(out, out[1:]):
         if b[0] - a[2] >= BEAT:

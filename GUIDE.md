@@ -4,6 +4,81 @@
 
 Run commands from the checkout with your environment active, or prefix `rea-audio` commands with `uv run --python 3.11`. Most exports need a fresh destination.
 
+### Arrange a piano part
+
+[Play the four-bar study](https://terrabyte-dev.github.io/rea-audio/#arrange) · [How to listen and simplify](skills/rea-audio/references/arranging.md)
+
+```sh
+uv run --python 3.11 python scripts/keyboard_example.py Band.mid
+uv run --python 3.11 rea-audio arrange Band.mid --track 1 --backing --range 36 84 -o piano
+```
+
+The original study from Trevor and the Keys project puts a D6 above the keyboard.
+Both phrases come down twelve semitones. Compare the last B of phrase one with
+the first A of phrase two. It should descend two semitones. In `Arrangement.json`,
+check `source_interval` against `entry_interval` at each join. The `review_joins` list flags changed intervals by beat. Check `changed_steps` first for small steps that moved by an octave. Within each phrase
+the entire line moves together. A half-beat rest or leap of seven semitones starts
+a new phrase. Supply extra boundaries with `--breaks 4 8` in beats from zero.
+
+- `Melody.mid` plays the fitted line with shaped velocity. `Held.mid` holds compact
+  chords. `Answer.mid` looks for spaces between attacks. All three share the same tune.
+- `--listen` adds three stereo WAVs using local FluidSynth and a General MIDI bank
+  (see [score setup](#score-a-short-video)). Target loudness is −21 LUFS, peak permitting.
+  The [published example](scripts/build_piano.py) uses GeneralUser GS and a 12-second preview.
+- `--track` uses a zero-based file track index. Percussion on MIDI channel 10 is ignored.
+  With `--backing`, pitches sustained for at least one beat in a half-bar window are
+  matched to chord templates. Fast changes or busy counterpoint can confuse this.
+- For a single melody, try the following two versions. Suggested harmony is a musical
+  choice based on pitch duration and chord motion. The second run supplies written chords.
+
+```sh
+uv run --python 3.11 rea-audio arrange docs/Lead.mid -o proposed
+uv run --python 3.11 rea-audio arrange docs/Lead.mid --chords Fmaj7 E7 Am7 Dm7 -o written
+```
+
+Give one chord argument per bar. Use `"?"` for an automatic bar, `G/B` for an inversion
+or `"F,G"` for two equal changes. Four equal changes also work. A new constraint can
+change neighboring suggestions. Use a complete chart to lock every bar.
+
+Already analyzed a recording? Try `rea-audio arrange out/song-quick --range 36 84 -o piano`.
+The existing lead and chord estimates follow the analysis grid at a steady practice
+tempo. Chords reduce to simple shapes and missing bars get suggestions. Inspect each
+change and listen for wrong notes before calling it playable. MIDI input needs one
+non-overlapping melody on a steady 4/4 clock. Up to 512 bars through the last melody
+note are supported. WAV renders are limited to ten minutes. Fingering, pedal and
+expressive bends need human review.
+
+### Find edit points and trigger sounds
+
+```sh
+uv run --python 3.11 rea-audio picture examples/question.json -o question
+uv run --python 3.11 rea-audio cues question/Music.wav --gap 1 -o pauses
+uv run --python 3.11 rea-audio cues docs/break.wav --bpm 120 -o triggers
+```
+
+Look for a quiet window ending at 4 seconds in the first example. The tail can fall
+below the threshold before the written rest begins. The break gives 28 attacks.
+Drop `Triggers.mid` on a percussion instrument to replace the hits. Each attack
+drives note 37 on channel 10. Velocity follows nearby level. Set `--bpm` to your
+session tempo to keep events in real time. It does not snap them to a grid.
+
+Use `Cues.json` for automation, `Labels.txt` with Audacity or `Cues.vtt` as a timed
+overlay. For example, let a game spawn one particle at each attack or audition a
+transition at the midpoint of a quiet window. These are acoustic suggestions.
+A pause can contain words and a sustained sound can produce several triggers.
+
+Pass local audio or video up to two hours. FFmpeg reads the first audio stream.
+Times start at its first decoded sample. Account for any video offset separately.
+Quiet regions use 10 ms stereo power windows. Override the adaptive threshold
+with `--threshold -45` in dBFS. Default minimum duration is 0.35 seconds.
+
+For a recording with many small attacks inside a single gesture, try one trigger
+per sound. Short gaps inside a sound are joined. Both sets of times stay in JSON.
+
+```sh
+uv run --python 3.11 rea-audio cues examples/one-meow/meow.mp3 --regions --threshold -35 --gap 0.2 -o gesture
+```
+
 ### Pull a kit out of a loop
 
 With [uv](https://docs.astral.sh/uv/) and FFmpeg installed, run from the checkout.

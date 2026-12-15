@@ -27,6 +27,24 @@
     "pull-a-kit-out-of-a-loop"
   ],
   [
+    "arrange",
+    "Play on 49 keys",
+    "Can I keep that climb on a smaller keyboard?",
+    "Generate the original four-bar band study. Compare the held and answering left hands. Verify both phrases shift together and the F to G change stays under the long C. Export both MIDI takes.",
+    "python scripts/keyboard_example.py Band.mid\nrea-audio arrange Band.mid --track 1 --backing --range 36 84 -o piano",
+    "Steady 4/4 with a separate melody. Add --listen if FluidSynth and a GM bank are installed.",
+    "arrange-a-piano-part"
+  ],
+  [
+    "cues",
+    "Find edit points",
+    "Where can I fit a sound effect?",
+    "Find quiet windows and attack times in the attached recording or the bundled break. Show the three longest gaps if present. Give me labels and a MIDI track that follows the attacks.",
+    "rea-audio cues docs/break.wav -o markers",
+    "A quiet window can contain soft speech. Listen before cutting. The drum example has 28 hits and no long pause.",
+    "find-edit-points-and-trigger-sounds"
+  ],
+  [
     "run",
     "Analyze a song",
     "Why does the drop hit?",
