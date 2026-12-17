@@ -49,6 +49,12 @@ def _action(args):
 
             _check_out_root(args.out.absolute().parent)
             report = proof.write(args.before, args.after, args.out, ref=args.ref, at=args.at)
+        elif args.cmd == "dialogue":
+            from . import dialogue
+
+            _check_out_root(args.out.absolute().parent)
+            skip = tuple(x.strip() for x in (args.skip or "").split(",") if x.strip())
+            report = dialogue.write(args.src, args.out, skip=skip, noise_db=args.noise_db, ref=args.ref, at=args.at)
         elif args.cmd == "cats":
             from . import cats
 
@@ -205,6 +211,14 @@ def register(sub):
     p.add_argument("--ref", type=Path, help="a clean reference: adds SI-SDR before and after")
     p.add_argument("--at", type=float, help="start the player excerpt here, seconds")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for proof.json, PROOF.md, Removed.wav and Listen.html")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("dialogue", help="clean a voice take: hum, clicks, plosives, noise, room tail, sibilance; each stage proven")
+    p.add_argument("src", type=Path, help="the voice take")
+    p.add_argument("--skip", help="comma-separated stages to leave out: hum,clicks,plosives,noise,reverb,sibilance")
+    p.add_argument("--noise-db", type=float, default=12.0, help="deepest noise reduction, dB (3-30, default 12)")
+    p.add_argument("--ref", type=Path, help="a clean reference: adds SI-SDR before and after")
+    p.add_argument("--at", type=float, help="start the player excerpt here, seconds")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Cleaned.wav, Removed-*.wav, PROOF.md, Listen.html")
     p.set_defaults(fn=_action)
     p = sub.add_parser("picture", help="play a timed cue sheet or Studio motion cues as editable music")
     p.add_argument("sheet", type=Path, help="local JSON with events or motion.cues.v1")

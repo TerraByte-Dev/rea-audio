@@ -112,6 +112,14 @@ uv run --python 3.11 rea-audio proof night/noisy.wav restored/Restored.wav --ref
 
 `proof` measures any before/after pair, from rea-audio or any other tool: loudness, loudness range, true peak, the change per octave band, a multi-resolution spectral distance, and what was removed (as `Removed.wav`). With `--ref` it adds SI-SDR against a clean original. It flags new clipping, loudness jumps, added latency and removed layers loud enough to hold program material. `PROOF.md` is a table ready for a report. [What each number means](skills/rea-audio/references/proof.md)
 
+### Clean a voice take
+
+```sh
+uv run --python 3.11 rea-audio dialogue interview.wav -o clean
+```
+
+`dialogue` runs a dialogue editor's chain in order: hum (the real mains frequency, found to 0.002 Hz), mouth clicks, plosive pops, room-tone noise, the late room tail and harsh s. Each stage writes what it found and a `Removed-<stage>.wav` you can listen to, and `PROOF.md` measures every step. Nothing generative runs, so it cannot invent a word. `--skip` any stage. [How each stage decides](skills/rea-audio/references/dialogue.md)
+
 ### Pull a kit out of a loop
 
 ```sh
