@@ -23,12 +23,11 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from scipy import signal
 
-from . import config, robust_diff
-from .util import SR, publish_folder, run_model, write_json, write_text
+from . import robust_diff, separators
+from .util import SR, publish_folder, write_json, write_text
 
-STEMS = ("vocals", "drums", "bass", "guitar", "piano", "other")
+STEMS = separators.MODELS["htdemucs_6s"]["stems"]
 SILENT_DB = -38.0      # a stem this far under its own file's mix is treated as absent
 REPLACED_DB = -6.0     # 'only in A' holding more than this share of A's stem: B's stem is another part
 MAX_DRIFT_PPM = 3000.0
@@ -50,28 +49,13 @@ def _db(x: np.ndarray, ref: float) -> float:
 
 
 def load_dir(d: Path) -> dict[str, np.ndarray]:
-    """Stems named vocals, drums, bass, guitar, piano, other (WAV or FLAC), stereo at the package rate."""
-    out = {}
-    for name in STEMS:
-        f = next((p for p in (d / f"{name}.wav", d / f"{name}.flac") if p.exists()), None)
-        if f is None:
-            continue
-        y, sr = sf.read(f, dtype="float32", always_2d=True)
-        if sr != SR:
-            y = signal.resample_poly(y, SR, sr, axis=0).astype(np.float32)
-        out[name] = y[:, :2] if y.shape[1] > 1 else np.repeat(y, 2, 1)
-    if not out:
-        raise ValueError(f"No stems found in {d} (expected vocals/drums/bass/guitar/piano/other .wav or .flac).")
-    n = max(len(v) for v in out.values())
-    return {k: np.pad(v, ((0, n - len(v)), (0, 0))) for k, v in out.items()}
+    """Stems named after any separator's slots (htdemucs_6s or DeFormer's 12), WAV or FLAC."""
+    return separators.load_dir(d)
 
 
-def separate(src: Path, work: Path) -> dict[str, np.ndarray]:
-    """Six stems with htdemucs_6s in the model environment (rea-audio setup / doctor)."""
-    work.mkdir(parents=True, exist_ok=True)
-    run_model(config.TORCH_PY, ["-m", "demucs", "-n", "htdemucs_6s", "--segment", "7", "-o", work / "sep",
-                                "--filename", "{stem}.{ext}", src], work, f"separating {src.name} into 6 stems")
-    return load_dir(work / "sep" / "htdemucs_6s")
+def separate(src: Path, work: Path, model: str = "htdemucs_6s") -> dict[str, np.ndarray]:
+    """One separator in the model environment: htdemucs_6s (6 stems) or deformer (12 stems)."""
+    return separators.separate(src, work, model)[0]
 
 
 def compare(sa: dict[str, np.ndarray], sb: dict[str, np.ndarray], *, mix_a=None, mix_b=None,
@@ -139,18 +123,18 @@ def compare(sa: dict[str, np.ndarray], sb: dict[str, np.ndarray], *, mix_a=None,
 
 
 def write(a: Path, b: Path, out: Path, *, stems_a: Path | None = None, stems_b: Path | None = None,
-          strength: float = 1.0, at=None):
+          strength: float = 1.0, at=None, separator: str = "htdemucs_6s"):
     from . import difference
     x, y = difference.decode(a.resolve()), difference.decode(b.resolve())
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
-        sa = load_dir(stems_a) if stems_a else separate(a.resolve(), Path(tmp) / "sep-a")
-        sb = load_dir(stems_b) if stems_b else separate(b.resolve(), Path(tmp) / "sep-b")
+        sa = load_dir(stems_a) if stems_a else separate(a.resolve(), Path(tmp) / "sep-a", separator)
+        sb = load_dir(stems_b) if stems_b else separate(b.resolve(), Path(tmp) / "sep-b", separator)
         res, summary = compare(sa, sb, mix_a=x if len(x) == len(next(iter(sa.values()))) else None,
                                mix_b=y if len(y) == len(next(iter(sb.values()))) else None, strength=strength)
         diff = res["difference"]
         info = {"format": "audio-diff/stems-1", "rate_hz": SR, "a": a.name, "b": b.name,
-                "separator": "given stem folders" if stems_a and stems_b else "htdemucs_6s",
+                "separator": "given stem folders" if stems_a and stems_b else separator,
                 **summary, "stems": res["rows"], "changes": robust_diff.events(diff),
                 "equation": "per stem: silent in B -> all of A's stem; same part -> robust only-in-A; "
                             "another part -> listed as replaced, not added"}

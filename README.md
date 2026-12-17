@@ -128,6 +128,14 @@ uv run --python 3.11 rea-audio master mix.wav --reference record.wav -o mastered
 
 `master` matches a finished record's tonal balance (one linear-phase EQ), width (above 150 Hz only) and loudness. Then it runs a true-peak limiter that is checked again after AAC and MP3 encoding. It never limits deeper than `--max-limit` (6 dB) to hit a number, and says how far short it stopped. `MASTER.md` adds a delivery table: what Spotify, Apple Music, YouTube, Amazon, EBU R128 and ATSC A/85 would turn it down to, and whether the peaks pass. [How each step decides](skills/rea-audio/references/master.md)
 
+### Split into 12 stems
+
+```sh
+uv run --python 3.11 rea-audio stems song.wav --model deformer -o split
+```
+
+`stems` splits a song with htdemucs_6s (6 stems, MIT) or Meta's new DeFormer (12 stems, including strings, wind, keys and acoustic and electric guitar). Then it checks the split without a reference: each stem's level and activity, how closely the stems sum back to the mix, and which stems move together. DeFormer's code and weights are CC-BY-NC (non-commercial) and need a GPU. rea-audio doesn't ship them. [Setup and checks](skills/rea-audio/references/stems.md)
+
 ### Pull a kit out of a loop
 
 ```sh

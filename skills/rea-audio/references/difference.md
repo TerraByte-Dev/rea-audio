@@ -51,6 +51,8 @@ the only-in-A stems and the leftovers of the shared ones. Replaced stems are wri
 mixed in, because a swap is not an addition. diff.json lists every stem's verdict and levels. Separation leaks, so a
 quiet part can show up in a neighbouring stem: check `level_in_a_db` before trusting a small one.
 
+`--separator deformer` splits into DeFormer's 12 stems instead (strings, wind, keys, acoustic and electric guitar apart, and more): a swapped string section is then its own verdict, not a change somewhere in `other`. It needs a GPU and DeFormer's own install, and its licence is non-commercial. See [stems](stems.md).
+
 Real-song check: `python scripts/background_change_real.py STEMS_DIR STEMS_DIR ... -o real-test` (eval/RESULTS.md).
 
 Synthetic check: `python scripts/background_change.py -o bg-test` (results in eval/RESULTS.md).

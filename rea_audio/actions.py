@@ -43,7 +43,7 @@ def _action(args):
             report = difference.write(args.a, args.b, args.out, match=args.match_level,
                                       offset=args.offset_samples, at=args.at, robust=args.robust,
                                       strength=args.strength, stems=args.stems, stems_a=args.stems_a,
-                                      stems_b=args.stems_b)
+                                      stems_b=args.stems_b, separator=args.separator)
         elif args.cmd == "proof":
             from . import proof
 
@@ -63,6 +63,11 @@ def _action(args):
             report = master.write(args.src, args.out, ref=args.reference, lufs=args.lufs, ceiling_db=args.ceiling,
                                   max_eq_db=args.max_eq, codecs=not args.no_codecs, skip=skip, at=args.at,
                                   max_limit_db=args.max_limit)
+        elif args.cmd == "stems":
+            from . import separators
+
+            _check_out_root(args.out.absolute().parent)
+            report = separators.write(args.src, args.out, model=args.model, ckpt=args.ckpt)
         elif args.cmd == "cats":
             from . import cats
 
@@ -206,11 +211,13 @@ def register(sub):
                    "(drift, timing, level, EQ, codec): compare spectra on a time map instead of subtracting samples")
     p.add_argument("--strength", type=float, default=1.0, help="with --robust: how hard B covers A, 0.25-4 "
                    "(raise to remove more background, lower to keep more of the added part)")
-    p.add_argument("--stems", action="store_true", help="the backgrounds are different music: split both into 6 "
-                   "stems (htdemucs_6s) and compare part by part (only in A / shared / replaced)")
+    p.add_argument("--stems", action="store_true", help="the backgrounds are different music: split both into "
+                   "stems (--separator) and compare part by part (only in A / shared / replaced)")
     p.add_argument("--stems-a", type=Path, help="with --stems-b: use these stem folders instead of separating "
                    "(vocals/drums/bass/guitar/piano/other .wav or .flac, e.g. a breakdown's work/stems)")
     p.add_argument("--stems-b", type=Path, help="B's stem folder, with --stems-a")
+    p.add_argument("--separator", choices=("htdemucs_6s", "deformer"), default="htdemucs_6s", help="with --stems: "
+                   "htdemucs_6s (6 stems, MIT) or deformer (12 stems, CC-BY-NC 4.0 non-commercial, needs a GPU)")
     p.add_argument("-o", "--out", type=Path, required=True, help="new directory for WAV, JSON and offline listening test")
     p.set_defaults(fn=_action)
     p = sub.add_parser("proof", help="measure a before/after change: loudness, true peak, tone, distance and what was removed")
@@ -239,6 +246,13 @@ def register(sub):
     p.add_argument("--no-codecs", action="store_true", help="skip the AAC/MP3 round-trip peak check")
     p.add_argument("--at", type=float, help="start the player excerpt here, seconds")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Master.wav, MASTER.md, master.json, Listen.html")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("stems", help="split a song into 6 (htdemucs_6s) or 12 (DeFormer) stems and check the split")
+    p.add_argument("src", type=Path, help="the song")
+    p.add_argument("--model", choices=("htdemucs_6s", "deformer"), default="htdemucs_6s", help="separator: htdemucs_6s "
+                   "(6 stems, MIT) or deformer (12 stems, CC-BY-NC 4.0 non-commercial, needs a GPU)")
+    p.add_argument("--ckpt", type=Path, help="DeFormer checkpoint (default: REA_AUDIO_DEFORMER_CKPT, else models/deformer/)")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for the stems, Residual.wav, STEMS.md, stems.json")
     p.set_defaults(fn=_action)
     p = sub.add_parser("picture", help="play a timed cue sheet or Studio motion cues as editable music")
     p.add_argument("sheet", type=Path, help="local JSON with events or motion.cues.v1")
