@@ -129,6 +129,7 @@ These commands use local recordings directly and need no prior song analysis.
 | Find a melodic phrase at a different speed or key | `trace` |
 | Reduce isolated clicks, mains hum or DC offset | `restore` and listen to the removed signal |
 | Prove a repair, mix move or plug-in did what it claims | [`proof`](references/proof.md) BEFORE AFTER: loudness, true peak, tone, distance and what was removed. Report its flags. |
+| See a recording, or where two versions differ | [`look`](references/look.md) FILE [B]: one PNG (reassigned spectrogram, mel, chroma, contrast, noise vs tone, tempogram) plus look.json; with B, the B - A difference and the changed stretches. Describe the picture in words. |
 | Clean a voice take: hum, clicks, plosives, noise, room tail, harsh s | [`dialogue`](references/dialogue.md) TAKE: each stage writes what it removed and its proof. `--skip reverb` on music. |
 | Master a mix toward a reference record, with a streaming delivery check | [`master`](references/master.md) MIX `--reference` REC: tone, width, loudness, true-peak limit, codec overs. Report its delivery table. |
 | Split a song into stems and check the split | [`stems`](references/stems.md) SONG: 6 stems (htdemucs_6s, MIT) or `--model deformer` for 12 (non-commercial licence, GPU). Report its sum-back and bleed warnings. |

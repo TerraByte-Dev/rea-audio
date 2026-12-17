@@ -63,6 +63,11 @@ def _action(args):
             report = master.write(args.src, args.out, ref=args.reference, lufs=args.lufs, ceiling_db=args.ceiling,
                                   max_eq_db=args.max_eq, codecs=not args.no_codecs, skip=skip, at=args.at,
                                   max_limit_db=args.max_limit)
+        elif args.cmd == "look":
+            from . import look
+
+            _check_out_root(args.out.absolute().parent)
+            report = look.write(args.src, args.out, other=args.other, start=args.start, length=args.length)
         elif args.cmd == "stems":
             from . import separators
 
@@ -246,6 +251,14 @@ def register(sub):
     p.add_argument("--no-codecs", action="store_true", help="skip the AAC/MP3 round-trip peak check")
     p.add_argument("--at", type=float, help="start the player excerpt here, seconds")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Master.wav, MASTER.md, master.json, Listen.html")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("look", help="see a recording as a listener hears it: one PNG sheet (reassigned spectrogram, "
+                       "mel, chroma, contrast, noise vs tone, onsets, tempogram) and its numbers; two files: B - A")
+    p.add_argument("src", type=Path, help="the recording (A when a second file is given)")
+    p.add_argument("other", type=Path, nargs="?", help="optional B: drawn on A's clock with the difference B - A")
+    p.add_argument("--start", type=float, default=0.0, help="look from here, seconds")
+    p.add_argument("--length", type=float, help="look at this many seconds (short = sharper detail)")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Look.png, LOOK.md, look.json")
     p.set_defaults(fn=_action)
     p = sub.add_parser("stems", help="split a song into 6 (htdemucs_6s) or 12 (DeFormer) stems and check the split")
     p.add_argument("src", type=Path, help="the song")

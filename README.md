@@ -112,6 +112,14 @@ uv run --python 3.11 rea-audio proof night/noisy.wav restored/Restored.wav --ref
 
 `proof` measures any before/after pair, from rea-audio or any other tool: loudness, loudness range, true peak, the change per octave band, a multi-resolution spectral distance, and what was removed (as `Removed.wav`). With `--ref` it adds SI-SDR against a clean original. It flags new clipping, loudness jumps, added latency and removed layers loud enough to hold program material. `PROOF.md` is a table ready for a report. [What each number means](skills/rea-audio/references/proof.md)
 
+### See it
+
+```sh
+uv run --python 3.11 rea-audio look night/noisy.wav restored/Restored.wav -o look
+```
+
+`look` draws a recording as one PNG: a reassigned spectrogram (held notes are thin lines, hits are sharp edges) with brightness and rolloff, mel, chroma, spectral contrast, noise vs tone with onsets, and a tempogram. The same views are written as numbers in `look.json`: key estimate, tempo, brightness, and a codec cutoff if there is one. With two files it aligns them and draws B - A (here: blue is what the repair took out), and lists the stretches that changed and at what frequency. [What each panel shows](skills/rea-audio/references/look.md)
+
 ### Clean a voice take
 
 ```sh
