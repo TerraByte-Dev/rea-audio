@@ -104,6 +104,14 @@ uv run --python 3.11 rea-audio restore night/noisy.wav -o restored
 
 The [generator](scripts/night_bus.py) adds a stable 60 Hz buzz with three harmonics. Check `repairs.json` for 60, 120, 180 and 240 Hz. Compare `Restored.wav` with `night/keys.wav`, then listen quietly to `Removed.wav`. [Detection limits](GUIDE.md#repair-an-existing-recording)
 
+### Prove the change
+
+```sh
+uv run --python 3.11 rea-audio proof night/noisy.wav restored/Restored.wav --ref night/keys.wav -o proof
+```
+
+`proof` measures any before/after pair, from rea-audio or any other tool: loudness, loudness range, true peak, the change per octave band, a multi-resolution spectral distance, and what was removed (as `Removed.wav`). With `--ref` it adds SI-SDR against a clean original. It flags new clipping, loudness jumps, added latency and removed layers loud enough to hold program material. `PROOF.md` is a table ready for a report. [What each number means](skills/rea-audio/references/proof.md)
+
 ### Pull a kit out of a loop
 
 ```sh

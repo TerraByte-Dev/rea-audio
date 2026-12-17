@@ -44,6 +44,11 @@ def _action(args):
                                       offset=args.offset_samples, at=args.at, robust=args.robust,
                                       strength=args.strength, stems=args.stems, stems_a=args.stems_a,
                                       stems_b=args.stems_b)
+        elif args.cmd == "proof":
+            from . import proof
+
+            _check_out_root(args.out.absolute().parent)
+            report = proof.write(args.before, args.after, args.out, ref=args.ref, at=args.at)
         elif args.cmd == "cats":
             from . import cats
 
@@ -193,6 +198,13 @@ def register(sub):
                    "(vocals/drums/bass/guitar/piano/other .wav or .flac, e.g. a breakdown's work/stems)")
     p.add_argument("--stems-b", type=Path, help="B's stem folder, with --stems-a")
     p.add_argument("-o", "--out", type=Path, required=True, help="new directory for WAV, JSON and offline listening test")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("proof", help="measure a before/after change: loudness, true peak, tone, distance and what was removed")
+    p.add_argument("before", type=Path, help="the audio before the change")
+    p.add_argument("after", type=Path, help="the audio after the change (latency is aligned)")
+    p.add_argument("--ref", type=Path, help="a clean reference: adds SI-SDR before and after")
+    p.add_argument("--at", type=float, help="start the player excerpt here, seconds")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for proof.json, PROOF.md, Removed.wav and Listen.html")
     p.set_defaults(fn=_action)
     p = sub.add_parser("picture", help="play a timed cue sheet or Studio motion cues as editable music")
     p.add_argument("sheet", type=Path, help="local JSON with events or motion.cues.v1")
