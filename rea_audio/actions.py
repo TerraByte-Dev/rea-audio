@@ -42,7 +42,8 @@ def _action(args):
             _check_out_root(args.out.absolute().parent)
             report = difference.write(args.a, args.b, args.out, match=args.match_level,
                                       offset=args.offset_samples, at=args.at, robust=args.robust,
-                                      strength=args.strength)
+                                      strength=args.strength, stems=args.stems, stems_a=args.stems_a,
+                                      stems_b=args.stems_b)
         elif args.cmd == "cats":
             from . import cats
 
@@ -186,6 +187,11 @@ def register(sub):
                    "(drift, timing, level, EQ, codec): compare spectra on a time map instead of subtracting samples")
     p.add_argument("--strength", type=float, default=1.0, help="with --robust: how hard B covers A, 0.25-4 "
                    "(raise to remove more background, lower to keep more of the added part)")
+    p.add_argument("--stems", action="store_true", help="the backgrounds are different music: split both into 6 "
+                   "stems (htdemucs_6s) and compare part by part (only in A / shared / replaced)")
+    p.add_argument("--stems-a", type=Path, help="with --stems-b: use these stem folders instead of separating "
+                   "(vocals/drums/bass/guitar/piano/other .wav or .flac, e.g. a breakdown's work/stems)")
+    p.add_argument("--stems-b", type=Path, help="B's stem folder, with --stems-a")
     p.add_argument("-o", "--out", type=Path, required=True, help="new directory for WAV, JSON and offline listening test")
     p.set_defaults(fn=_action)
     p = sub.add_parser("picture", help="play a timed cue sheet or Studio motion cues as editable music")

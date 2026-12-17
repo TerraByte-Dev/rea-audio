@@ -25,6 +25,7 @@ normal. Check it by ear and keep the exact diff as the evidence when the files r
 from __future__ import annotations
 
 import math
+import warnings
 
 import numpy as np
 from scipy import ndimage, signal
@@ -35,6 +36,7 @@ N_FFT, HOP = 2048, 256
 ENV_HOP = 128                      # onset envelope hop: 2.9 ms
 WINDOW_S, STEP_S, SEARCH_S = 3.0, 0.5, 0.12
 SMOOTH = (3, 5)                    # bins x frames averaged before comparing
+TIGHT = {"bins": 1, "frames": 1, "smooth": (1, 3)}   # after the linear fit B lines up cell by cell
 
 
 def _mono(x: np.ndarray) -> np.ndarray:
@@ -69,9 +71,11 @@ def _xcorr_peak(a: np.ndarray, b: np.ndarray, lo: int, hi: int) -> tuple[float, 
 
 
 def _refine(a: np.ndarray, b: np.ndarray, lag: float, start: int = 0, length: int | None = None,
-            span: int = 2 * ENV_HOP) -> float:
+            span: int = 1024) -> float:
     """Sample-accurate lag near an envelope estimate, read from the most energetic second of A[start:start+length],
-    when the waveforms really do match there (same render, or a codec of it). Otherwise the estimate stands."""
+    when the waveforms really do share a signal there: the same render, a codec of it, or the same render
+    through another room, mic or EQ. Whitened cross-correlation (GCC-PHAT) peaks at the direct path even
+    under reverb, where the onset envelope leans late by the room's energy. Otherwise the estimate stands."""
     x, y = _mono(a), _mono(b)
     end = len(x) if length is None else min(len(x), start + length)
     n = min(end - start, SR)
@@ -84,11 +88,14 @@ def _refine(a: np.ndarray, b: np.ndarray, lag: float, start: int = 0, length: in
     if lo < 0 or lo + n + 2 * span > len(y) or not piece.any():
         return lag
     region = y[lo:lo + n + 2 * span]
-    c = signal.correlate(region, piece, mode="valid", method="fft")
-    energy = np.convolve(region ** 2, np.ones(n), mode="valid")
-    c = c / np.sqrt(np.maximum(energy * float(np.dot(piece, piece)), 1e-12))
+    m = 1 << int(np.ceil(np.log2(len(region) + n)))
+    cross = np.fft.rfft(region, m) * np.conj(np.fft.rfft(piece * np.hanning(n), m))
+    c = np.fft.irfft(cross / np.maximum(np.abs(cross), 1e-12), m)[: 2 * span + 1]
     k = int(np.argmax(np.abs(c)))
-    return float(lo + k - i) if abs(c[k]) > 0.6 else lag
+    floor = float(np.median(np.abs(c))) * 1.4826 + 1e-12
+    if abs(c[k]) > 12 * floor:
+        return float(lo + k - i)
+    return lag
 
 
 def time_map(a: np.ndarray, b: np.ndarray, *, offset: int | None = None) -> dict:
@@ -146,6 +153,8 @@ def time_map(a: np.ndarray, b: np.ndarray, *, offset: int | None = None) -> dict
         lag[t < centers[0]] = np.polyval(p, t[t < centers[0]]) - np.polyval(p, centers[0]) + lags_s[0]
         lag[t > centers[-1]] = np.polyval(p, t[t > centers[-1]]) - np.polyval(p, centers[-1]) + lags_s[-1]
     drift_ppm = float(np.polyfit(centers, lags_s, 1)[0] * 1e6) if len(centers) >= 2 else 0.0
+    if refined:                    # sample-exact windows outrank the envelope's first guess
+        g = float(np.median(lags_s)) / ENV_HOP
     return {"lag": lag, "global_offset_samples": int(round(g * ENV_HOP)), "global_confidence": round(gconf, 3),
             "windows": len(confs), "median_confidence": round(float(np.median(confs)), 3) if confs else 0.0,
             "drift_ppm": round(drift_ppm, 1), "sample_exact_windows": refined,
@@ -200,7 +209,9 @@ def match(ma: np.ndarray, mb: np.ndarray) -> tuple[np.ndarray, np.ndarray, dict]
     does not pull them)."""
     act = (mb > mb.max() * 1e-4) & (ma > ma.max() * 1e-4)
     ratio = np.where(act, ma / np.maximum(mb, 1e-12), np.nan)
-    eq = np.nanmedian(ratio, axis=1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)       # silent bins have no ratio; they get 1
+        eq = np.nanmedian(ratio, axis=1)
     eq = np.where(np.isfinite(eq), eq, 1.0)
     eq = np.exp(ndimage.median_filter(np.log(np.clip(eq, 1e-3, 1e3)), size=9, mode="nearest"))
     r2 = np.where(act, ma / np.maximum(mb * eq[:, None], 1e-12), np.nan)
@@ -233,11 +244,33 @@ def local_gain(ma: np.ndarray, mb: np.ndarray, *, bands: int = 16, frames: int =
     for lo, hi in zip(edges[:-1], edges[1:]):
         if hi <= lo:
             continue
-        band = np.nanmedian(np.where(mb[lo:hi] > 0, r[lo:hi], np.nan), axis=0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)       # an all-silent band column is fine
+            band = np.nanmedian(np.where(mb[lo:hi] > 0, r[lo:hi], np.nan), axis=0)
         band = np.where(np.isfinite(band), band, 1.0)
         band = np.exp(ndimage.median_filter(np.log(np.clip(band, 1 / lim, lim)), size=frames, mode="nearest"))
         g[lo:hi] = band[None, :]
     return g
+
+
+def linear_fit(a: np.ndarray, bw: np.ndarray) -> tuple[np.ndarray, dict]:
+    """B on A's clock through the one linear filter per channel that best turns it into A: G = S_ab / S_bb
+    from long Welch segments. A filter covers a fixed room, a mic or speaker, an EQ, a polarity flip and
+    the blur of resampling, with phase, so what it explains cancels almost like an exact null. An added
+    part in A is uncorrelated with B and does not bias S_ab. It cannot follow a new balance or a
+    re-played part, so compare() keeps it only when it leaves less of A than the spectral match."""
+    n = len(a)
+    nper = int(min(65536, 2 ** int(np.floor(np.log2(max(n / 8, 4096))))))
+    out = np.zeros_like(a, dtype=np.float32)
+    win = signal.get_window("hann", nper)
+    for c in range(a.shape[1]):
+        _, sab = signal.csd(bw[:, c], a[:, c], SR, nperseg=nper)
+        _, sbb = signal.welch(bw[:, c], SR, nperseg=nper)
+        g = sab / np.maximum(sbb, sbb.max() * 1e-10)
+        h = np.roll(np.fft.irfft(g, n=nper), nper // 2) * win
+        out[:, c] = signal.fftconvolve(bw[:, c], h)[nper // 2: nper // 2 + n]
+    res = float(np.sum((a.astype(np.float64) - out) ** 2) / (np.sum(a.astype(np.float64) ** 2) or 1.0))
+    return out, {"filter_samples": nper, "residual_db": round(10 * math.log10(max(res, 1e-30)), 2)}
 
 
 def masks(ma: np.ndarray, mb: np.ndarray, *, strength: float = 1.0, bins: int = 2, frames: int = 3,
@@ -257,31 +290,50 @@ def masks(ma: np.ndarray, mb: np.ndarray, *, strength: float = 1.0, bins: int = 
     return only_a, only_b
 
 
-def compare(a: np.ndarray, b: np.ndarray, *, offset: int | None = None, strength: float = 1.0, local: bool = True) -> tuple[tuple, dict]:
+def compare(a: np.ndarray, b: np.ndarray, *, offset: int | None = None, strength: float = 1.0, local: bool = True,
+            linear: bool = True, tm: dict | None = None) -> tuple[tuple, dict]:
     """((A, B on A's clock, only in A, only in B on A's clock), info)."""
     if min(len(a), len(b)) < SR or not all(np.isfinite(x).all() for x in (a, b)):
         raise ValueError("Use finite audio with at least one second in each input.")
     if not 0.25 <= strength <= 4:
         raise ValueError("--strength must be between 0.25 and 4.")
-    tm = time_map(a, b, offset=offset)
-    bw = warp(b, tm["lag"])                 # for listening in sync only
+    tm = tm or time_map(a, b, offset=offset)
+    bw = warp(b, tm["lag"])                 # for listening in sync, and the linear fit
+    a2 = a if a.ndim == 2 else a[:, None]
     za = _stft(a)
-    zb = _stft_follow(b, tm["lag"], za.shape[2])
-    ma, mb = np.sqrt((np.abs(za) ** 2).sum(0)), np.sqrt((np.abs(zb) ** 2).sum(0))
-    eq, frame, lvl = match(ma, mb)
-    mbm = mb * eq[:, None] * frame[None, :]
-    if local:
-        mbm = mbm * local_gain(ma, mbm)
-    only_a, only_b = masks(ma, mbm, strength=strength)
+    ma = np.sqrt((np.abs(za) ** 2).sum(0))
+
+    def spectral(zb, tight=False):
+        mb = np.sqrt((np.abs(zb) ** 2).sum(0))
+        eq, frame, lvl = match(ma, mb)
+        mbm = mb * eq[:, None] * frame[None, :]
+        if local:
+            mbm = mbm * local_gain(ma, mbm)
+        oa, ob = masks(ma, mbm, strength=strength, **(TIGHT if tight else {}))
+        return oa, ob, lvl
+
     n = len(a)
+    zb_used = _stft_follow(b, tm["lag"], za.shape[2])
+    only_a, only_b, lvl = spectral(zb_used)
     out_a = _istft(za * only_a[None], n)
-    out_b = _istft(zb * only_b[None], n)
+    lin = {}
+    if linear:
+        bw2 = bw if bw.ndim == 2 else bw[:, None]
+        y, fit = linear_fit(a2, bw2)
+        zy = _stft(y if a.ndim == 2 else y[:, 0])
+        la, _, _ = spectral(zy, tight=True)
+        # a cell is only in A when neither explanation of B covers it: the filter covers what a fixed
+        # room or EQ smears, the spectral match covers a new balance or a re-played part
+        lin = {**fit, "cells_it_covers": round(float(((la < only_a - 0.5)).mean()), 4)}
+        only_a = np.minimum(only_a, la)
+        out_a = _istft(za * only_a[None], n)
+    out_b = _istft(zb_used * only_b[None], n)
     covered = float((only_a > 0.5).mean())
     ea = float(np.sum(out_a.astype(np.float64) ** 2))
     tot = float(np.sum(a.astype(np.float64) ** 2)) or 1.0
     info = {"method": "robust", "strength": strength,
             "time_map": {k: v for k, v in tm.items() if k != "lag"},
-            **lvl,
+            **lvl, "linear_fit": lin,
             "only_in_a_relative_db": round(10 * math.log10(ea / tot), 2) if ea > 0 else None,
             "only_in_a_cell_share": round(covered, 4)}
     warn = []

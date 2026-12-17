@@ -200,12 +200,18 @@ def write_robust(a: Path, b: Path, out: Path, *, offset=None, at=None, strength=
     return dict(folder=str(out), **info)
 
 
-def write(a: Path, b: Path, out: Path, *, match=False, offset=None, at=None, robust=False, strength=1.0):
+def write(a: Path, b: Path, out: Path, *, match=False, offset=None, at=None, robust=False, strength=1.0,
+          stems=False, stems_a=None, stems_b=None):
     if out.exists() or out.is_symlink():
         raise FileExistsError(f"Choose a new output folder: {out}")
     for path in (a,b):
         if not path.is_file():
             raise ValueError(f"Provide a local audio file: {path}")
+    if stems or stems_a or stems_b:
+        if bool(stems_a) != bool(stems_b):
+            raise ValueError("Give both --stems-a and --stems-b, or use --stems to separate both files.")
+        from . import stem_diff
+        return stem_diff.write(a, b, out, stems_a=stems_a, stems_b=stems_b, strength=strength, at=at)
     if robust:
         return write_robust(a, b, out, offset=offset, at=at, strength=strength)
     tracks, info = compare(decode(a.resolve()), decode(b.resolve()), offset=offset, match=match)
