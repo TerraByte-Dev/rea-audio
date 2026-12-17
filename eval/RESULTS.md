@@ -1,5 +1,25 @@
 # Reconstruction listening tests
 
+## When the background is not the same render
+
+On 2026-12-17 `scripts/background_change.py` built a 16-second four-bar band loop (kick, snare, noise hats,
+saw bass, pad). A carries a voice-like line (formant syllables, not speech) 21.4 dB under the loop. B has no line,
+and in each case B's loop was made differently. "Line vs loop" is the line's energy against the loop's in the
+line's 2.6 seconds. Before is the mix. After is the line's share of `--robust`'s output against what the same
+method leaves of the loop when A has no line. "Kept" is how much of the line survives.
+
+| B's loop | Exact diff | `--robust`: line vs loop (before → after) | Line kept |
+|---|---|---|---|
+| Same render | perfect null | −21.4 → no loop left | −6.9 dB |
+| Same render, clock 0.15% fast | refuses (weak alignment) | −21.4 → **+18.4 dB** | −7.0 dB |
+| Played again: hits ±8 ms, velocity ±2 dB, new noise, brighter, short room, −3 dB | refuses | −21.4 → −9.1 dB | −10.6 dB |
+| Played again + 0.1% drift + 128 kbps MP3 | refuses | −21.4 → −13.1 dB | −10.6 dB |
+| A different song (control) | refuses | −21.4 → −20.7 dB, warns | — |
+
+Reproduce with `python scripts/background_change.py -o bg-test`. Ablations on the re-played case put most
+of the remaining loop in regenerated noise (hats, snare) and per-hit timing. It is a synthetic study. Real
+recordings, real voices and dense mixes have not been measured, and a speech model was not run on these outputs.
+
 ## Local voice conversion and sound maps
 
 On 2026-12-15 two Windows synthetic voices read different original texts.

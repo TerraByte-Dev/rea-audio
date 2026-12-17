@@ -41,7 +41,8 @@ def _action(args):
 
             _check_out_root(args.out.absolute().parent)
             report = difference.write(args.a, args.b, args.out, match=args.match_level,
-                                      offset=args.offset_samples, at=args.at)
+                                      offset=args.offset_samples, at=args.at, robust=args.robust,
+                                      strength=args.strength)
         elif args.cmd == "cats":
             from . import cats
 
@@ -181,6 +182,10 @@ def register(sub):
     p.add_argument("--match-level", action="store_true", help="compensate a constant gain and polarity change in B")
     p.add_argument("--offset-samples", type=int, help="override alignment in 44100 Hz samples, positive if B starts with extra audio")
     p.add_argument("--at", type=float, help="start the player excerpt here in A, seconds (default near largest change)")
+    p.add_argument("--robust", action="store_true", help="the background was played, rendered or encoded again "
+                   "(drift, timing, level, EQ, codec): compare spectra on a time map instead of subtracting samples")
+    p.add_argument("--strength", type=float, default=1.0, help="with --robust: how hard B covers A, 0.25-4 "
+                   "(raise to remove more background, lower to keep more of the added part)")
     p.add_argument("-o", "--out", type=Path, required=True, help="new directory for WAV, JSON and offline listening test")
     p.set_defaults(fn=_action)
     p = sub.add_parser("picture", help="play a timed cue sheet or Studio motion cues as editable music")

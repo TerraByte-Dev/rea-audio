@@ -9,6 +9,30 @@ rea-audio diff first.wav revision.wav --match-level --at 12 -o edit
 
 Open Listen.html offline and start quietly. The player loops up to ten seconds near the strongest difference, or starts at --at in A's clock. A and B share one monitor gain. X plays a randomly chosen A or B, fixed until a guess. Build a record of guesses before interpreting a close call. Switch the boost off to hear the difference at the same gain. Its displayed boost is for playback only. The embedded excerpts are 16-bit listening copies. The full stereo WAV and measurements are the evidence.
 
+## When the background was played or rendered again (`--robust`)
+
+The exact diff subtracts samples, so it needs one render. As soon as B's background was recorded on another clock,
+played again, mixed with another EQ or level, or passed through a codec, every sample differs and the exact diff
+refuses ("Weak alignment") or returns the whole background. For those pairs add `--robust`:
+
+```sh
+rea-audio diff with-voice.wav without-voice.wav --robust -o robust
+rea-audio diff with-voice.wav without-voice.wav --robust --strength 2 -o robust-harder
+```
+
+It follows B's timing with a lag curve (drift, tempo wander, small edits), matches B's EQ and level to A, and keeps
+whatever in A rises above B within ±17 ms and ±2 frequency bins. `Difference.wav` is what is only in A,
+`OnlyInB.wav` is what is only in B (on A's clock), and `B-on-A-clock.wav` is B resampled so A/B switching stays
+in sync. In diff.json, `time_map` gives the drift in ppm, the lag range and how many windows were sample-exact.
+`eq_b_to_a_db` and `level_b_to_a_db` show the matching that was applied.
+
+Expect an estimate, not a null. The output keeps the added part's strongest cells and loses detail where the
+background covers it. Musical noise is normal. `--strength` above 1 removes more background and more of the part.
+It cannot separate two different songs or arrangements. When "only in A" holds more than about −15 dB of A, it
+warns. For one mix with no second take, use `isolate` (`--method repeat` for a looping bed).
+
+Synthetic check: `python scripts/background_change.py -o bg-test` (results in eval/RESULTS.md).
+
 ## Read the evidence
 
 - Both inputs are decoded to stereo at 44,100 Hz. A positive offset means skip that many samples in B. The estimate uses waveform correlation on energetic excerpts, within five seconds and at most one third of the shorter file. Look for repeated patterns, unmatched leading material, clock drift and one-sided changes. If the correlation is weak, inspect both files before choosing a manual offset. Use --offset-samples 0 only when you know the clocks already match.

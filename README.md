@@ -89,6 +89,12 @@ uv run --python 3.11 rea-audio diff night/mix.wav night/bed.wav -o changes
 
 Open `changes/Listen.html` for switching and blind listening. Check `diff.json` for zero offset on this pair. `Difference.wav` contains the added part at its original level. Other recordings can leave timing, phase, mastering or codec differences. [How to interpret the result](skills/rea-audio/references/difference.md)
 
+Background not a sample-exact copy? Add `--robust`. Use it when B was recorded on another clock, played again,
+mixed differently or encoded. It follows the timing and matches EQ and level, then keeps what only A has. In a
+synthetic test, a line 21 dB under a loop ends up 18 dB above what remains of the loop when B drifts 0.15%.
+The exact diff refuses that pair. When the loop is played again with new timing, velocities, noise and room,
+the line rises 12 dB. [Numbers and limits](eval/RESULTS.md#when-the-background-is-not-the-same-render)
+
 ### Repair an existing recording
 
 ```sh
