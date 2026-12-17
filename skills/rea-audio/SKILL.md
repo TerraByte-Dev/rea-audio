@@ -120,7 +120,7 @@ These commands use local recordings directly and need no prior song analysis.
 | Task | Start with |
 |---|---|
 | Recover dialogue from a single recording, detect a possible added layer, or remove a repeating bed | [`isolate`](references/isolate.md). Never supply a second export for a one-file test. |
-| Find an edit, compare a mix to its encode, or make a blind listening test | [`diff`](references/difference.md) on two versions of one performance. Play the difference at its real level and boosted. |
+| Find an edit, compare a mix to its encode, or make a blind listening test | [`diff`](references/difference.md) on two versions of one performance. Play the difference at its real level and boosted. Background re-rendered, re-played, drifted, remixed or in another room: `--robust`. Backgrounds are different music: `--stems`. |
 | Turn a sound into instruments, a beat or a playable kit | `flip`, then edit `Score.mid` and render with `--score` |
 | “Catify this”, “make One Meow”, “make a cat band video” | `rea-audio cats "song.wav" -o quiz` for a local song or MIDI. Omit the file for the exact One Meow demo. See the [episode guide](references/episodes.md). |
 | Animate another sound, make a song quiz or produce a series | `episode` with a local song or MIDI. Follow the [episode guide](references/episodes.md) |

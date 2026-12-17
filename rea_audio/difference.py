@@ -69,7 +69,8 @@ def compare(a, b, *, offset=None, match=False):
     norm = math.sqrt(float(aa.sum()*bb.sum()))
     corr = float(ab.sum()/norm) if norm else 0.
     if offset is None and abs(corr) < .55:
-        raise ValueError("Weak alignment. Use two versions of the same take or specify --offset-samples.")
+        raise ValueError("Weak alignment. These files may not share one render. If the background was played, "
+                         "rendered or encoded again, try --robust. Otherwise specify --offset-samples.")
     # Median of signed projections prevents one loud edit biasing all the other blocks.
     active = bb > bb.max()*1e-5
     gain = 1.
@@ -145,12 +146,74 @@ def _preview(tracks, info, at):
     return html.replace('__AUDIO__',json.dumps(data,allow_nan=False))
 
 
-def write(a: Path, b: Path, out: Path, *, match=False, offset=None, at=None):
+def _robust_preview(tracks, info, at):
+    """The same player for the robust method: A, B on A's clock and what is only in A."""
+    a, bw, only_a = tracks
+    n = len(a)
+    if at is None:
+        peak = int(info['changes'][0]['seconds_a']*SR) if info['changes'] else 0
+        start = max(0, min(peak-3*SR, n-10*SR))
+    else:
+        if not math.isfinite(at) or not 0 <= at < n/SR:
+            raise ValueError("--at must lie inside A.")
+        start = round(at*SR)
+    end = min(n, start+10*SR)
+    clips = [x[start:end] for x in (a, bw, only_a)]
+    def listen_gain(clip):
+        rms = np.sqrt(_dot(clip,clip)/clip.size)
+        return min(.10/max(1e-12,rms), .79/max(1e-12,float(abs(clip).max())))
+    common = min(1., listen_gain(clips[0]), listen_gain(clips[1]))
+    extra = 1.
+    if abs(clips[-1]).max() > 1e-6:
+        extra = max(1., min(100., listen_gain(clips[-1])/common))
+    def wav(x, scale):
+        buf = io.BytesIO()
+        sf.write(buf,x*scale,SR,format='WAV',subtype='PCM_16')
+        return base64.b64encode(buf.getvalue()).decode('ascii')
+    info['player'] = dict(start_a=start, frames=end-start, gain=common, difference_boost_db=20*math.log10(extra))
+    data = dict(clip=[wav(x, common*(extra if i==2 else 1)) for i,x in enumerate(clips)],
+                boost=extra, begin=start/SR, delay=info['time_map']['global_offset_samples'], gain=1.0, null=False,
+                warning=' '.join(['Robust estimate: B is shown on A\'s clock; A − B plays what is only in A.']+info['warnings']))
+    html=Path(__file__).with_name('difference.html').read_text(encoding='utf8')
+    return html.replace('__AUDIO__',json.dumps(data,allow_nan=False))
+
+
+def write_robust(a: Path, b: Path, out: Path, *, offset=None, at=None, strength=1.0):
+    """Only in A / only in B when B's background is not a sample-exact copy (robust_diff.py)."""
+    from . import robust_diff
+    x, y = decode(a.resolve()), decode(b.resolve())
+    (xa, bw, only_a, only_b), info = robust_diff.compare(x, y, offset=offset, strength=strength)
+    info.update(format="audio-diff/robust-1", rate_hz=SR, a=a.name, b=b.name, frames=len(xa),
+                changes=robust_diff.events(only_a), changes_only_in_b=robust_diff.events(only_b),
+                equation="soft mask of A where A exceeds B (time-mapped, EQ- and level-matched, ±17 ms / ±2 bins tolerance)")
+    player = _robust_preview((xa, bw, only_a), info, at)
+    out.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        stage = Path(tmp)/'result'
+        stage.mkdir()
+        sf.write(stage/'Difference.wav',only_a,SR,subtype='FLOAT')
+        sf.write(stage/'OnlyInB.wav',only_b,SR,subtype='FLOAT')
+        sf.write(stage/'B-on-A-clock.wav',bw,SR,subtype='FLOAT')
+        write_text(stage/'Listen.html',player)
+        write_json(stage/'diff.json',info)
+        publish_folder(stage,out)
+    return dict(folder=str(out), **info)
+
+
+def write(a: Path, b: Path, out: Path, *, match=False, offset=None, at=None, robust=False, strength=1.0,
+          stems=False, stems_a=None, stems_b=None):
     if out.exists() or out.is_symlink():
         raise FileExistsError(f"Choose a new output folder: {out}")
     for path in (a,b):
         if not path.is_file():
             raise ValueError(f"Provide a local audio file: {path}")
+    if stems or stems_a or stems_b:
+        if bool(stems_a) != bool(stems_b):
+            raise ValueError("Give both --stems-a and --stems-b, or use --stems to separate both files.")
+        from . import stem_diff
+        return stem_diff.write(a, b, out, stems_a=stems_a, stems_b=stems_b, strength=strength, at=at)
+    if robust:
+        return write_robust(a, b, out, offset=offset, at=at, strength=strength)
     tracks, info = compare(decode(a.resolve()), decode(b.resolve()), offset=offset, match=match)
     info.update(a=a.name, b=b.name)
     player = _preview(tracks,info,at)

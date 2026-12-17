@@ -1,5 +1,65 @@
 # Reconstruction listening tests
 
+## When the background is not the same render: real songs
+
+On 2026-12-17 `scripts/background_change_real.py` used the separated stems of four commercial songs from earlier
+breakdowns as stand-in multitracks: two anime openings, a pop-rock song and an early 1900s vocal recording. The
+audio is not distributed. Each test took 30 seconds. The background is the sum of drums, bass, guitar, piano and
+other. A is the background plus the vocals stem, either at its own level or buried 20 dB under the background. B
+never has the vocals.
+
+"Gain" is the vocals' energy against what the method leaves of the background (it runs A without the vocals for
+that), minus the same ratio in A. It is the median over the four songs, with the worst song in brackets.
+
+| B's background | Exact diff | `--robust` first version | `--robust` now | Vocals kept (now) |
+|---|---|---|---|---|
+| Same stems summed | perfect null | null | null | −2.4 dB (natural) |
+| Another clock (+0.1%) and 128 kbps MP3 | refuses | +45 (34) dB | **+47 (33) dB** | −3.0 dB |
+| Remix: drums +3, bass −3, guitar −2, piano +2, other +1.5 dB, brighter master, soft limiter | runs on 7 of 8, keeps every balance change | +40 (34) dB | **+48 (47) dB** | −2.2 dB |
+| Tempo wandering ±0.6% (an unquantized take) | refuses | +52 (44) dB | **+53 (44) dB** | −3.1 dB |
+| A 0.25 s room on B, 2 dB quieter | refuses | +20 (18) dB | **+38 (33) dB** | −3.4 dB |
+| Another song's background | refuses | +2 dB, warns | +2.5 dB, warns | — |
+| Another song's background, `--stems` | — | — | **+19 (2) dB** | 0 dB |
+
+Buried 20 dB under the background: device +39 (20), remix +41 (36), rubato +45 (35), room +32 (25) dB, against
++38 (23), +31 (27), +45 (37) and +14 (8) dB for the first version. The buried vocals keep about −10 dB of their
+energy: where the background is louder in a cell, that cell goes.
+
+Two changes made the room case work:
+
+- The onset envelope put B 4 to 19 ms late, because reverb moves its energy later, and it reported drift that was
+  not there. A whitened cross-correlation (GCC-PHAT) finds the direct sound and locks every window to the sample.
+- A linear filter from B to A, fitted from cross-spectra over 1.5 s segments, explains the room with phase. A cell
+  counts as only in A when neither the filter nor the spectral match covers it.
+
+`--stems` was scored on all 12 ordered pairs of the four songs, with the songs' own stems as the separation (so it
+measures the part-by-part logic, not a separator's leakage). The vocals stem came out "only in A" in all 12. A stem
+B lacks came out "only in A" (10 of 10), which is correct: it is new in A. Of 35 instrument stems that B had as a
+different part, 33 were "replaced" and 2 were wrongly "shared": two anime openings with close tempos. All 45 background
+stems of the room, device and rubato remakes were "shared". Separation leaks in practice, so a real `--stems` run
+starts from htdemucs_6s and inherits its bleed. That run was not measured here, because the cloud test machine
+cannot download the model.
+
+## When the background is not the same render
+
+On 2026-12-17 `scripts/background_change.py` built a 16-second four-bar band loop (kick, snare, noise hats,
+saw bass, pad). A carries a voice-like line (formant syllables, not speech) 21.4 dB under the loop. B has no line,
+and in each case B's loop was made differently. "Line vs loop" is the line's energy against the loop's in the
+line's 2.6 seconds. Before is the mix. After is the line's share of `--robust`'s output against what the same
+method leaves of the loop when A has no line. "Kept" is how much of the line survives.
+
+| B's loop | Exact diff | `--robust`: line vs loop (before → after) | Line kept |
+|---|---|---|---|
+| Same render | perfect null | −21.4 → no loop left | −7.7 dB |
+| Same render, clock 0.15% fast | refuses (weak alignment) | −21.4 → **+26.3 dB** | −11.3 dB |
+| Played again: hits ±8 ms, velocity ±2 dB, new noise, brighter, short room, −3 dB | refuses | −21.4 → −9.5 dB | −13.7 dB |
+| Played again + 0.1% drift + 128 kbps MP3 | refuses | −21.4 → −12.8 dB | −13.0 dB |
+| A different song (control) | refuses | −21.4 → −14.5 dB, warns | — |
+
+Reproduce with `python scripts/background_change.py -o bg-test`. Ablations on the re-played case put most
+of the remaining loop in regenerated noise (hats, snare) and per-hit timing. These numbers are from the current
+version (room filter and whitened timing added the same day). Real songs are measured in the section above.
+
 ## Local voice conversion and sound maps
 
 On 2026-12-15 two Windows synthetic voices read different original texts.

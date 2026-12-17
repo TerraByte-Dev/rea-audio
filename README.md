@@ -89,6 +89,13 @@ uv run --python 3.11 rea-audio diff night/mix.wav night/bed.wav -o changes
 
 Open `changes/Listen.html` for switching and blind listening. Check `diff.json` for zero offset on this pair. `Difference.wav` contains the added part at its original level. Other recordings can leave timing, phase, mastering or codec differences. [How to interpret the result](skills/rea-audio/references/difference.md)
 
+Background not a sample-exact copy? Add `--robust`. Use it when B was recorded on another clock, played again,
+remixed, put through a room or encoded. It follows the timing, fits B's room and EQ, then keeps what only A has.
+On four real songs with the vocals put back over the instrumental, the vocals end up 38 to 53 dB clearer against
+what is left of the background after an MP3 round trip, a remix, a wandering tempo or a room. Backgrounds that
+are different music? `--stems` splits both files and compares part by part: only in A, shared or replaced.
+[Numbers and limits](eval/RESULTS.md#when-the-background-is-not-the-same-render-real-songs)
+
 ### Repair an existing recording
 
 ```sh
