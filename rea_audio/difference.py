@@ -201,7 +201,7 @@ def write_robust(a: Path, b: Path, out: Path, *, offset=None, at=None, strength=
 
 
 def write(a: Path, b: Path, out: Path, *, match=False, offset=None, at=None, robust=False, strength=1.0,
-          stems=False, stems_a=None, stems_b=None):
+          stems=False, stems_a=None, stems_b=None, separator="htdemucs_6s"):
     if out.exists() or out.is_symlink():
         raise FileExistsError(f"Choose a new output folder: {out}")
     for path in (a,b):
@@ -211,7 +211,8 @@ def write(a: Path, b: Path, out: Path, *, match=False, offset=None, at=None, rob
         if bool(stems_a) != bool(stems_b):
             raise ValueError("Give both --stems-a and --stems-b, or use --stems to separate both files.")
         from . import stem_diff
-        return stem_diff.write(a, b, out, stems_a=stems_a, stems_b=stems_b, strength=strength, at=at)
+        return stem_diff.write(a, b, out, stems_a=stems_a, stems_b=stems_b, strength=strength, at=at,
+                               separator=separator)
     if robust:
         return write_robust(a, b, out, offset=offset, at=at, strength=strength)
     tracks, info = compare(decode(a.resolve()), decode(b.resolve()), offset=offset, match=match)
