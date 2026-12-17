@@ -55,6 +55,14 @@ def _action(args):
             _check_out_root(args.out.absolute().parent)
             skip = tuple(x.strip() for x in (args.skip or "").split(",") if x.strip())
             report = dialogue.write(args.src, args.out, skip=skip, noise_db=args.noise_db, ref=args.ref, at=args.at)
+        elif args.cmd == "master":
+            from . import master
+
+            _check_out_root(args.out.absolute().parent)
+            skip = tuple(x.strip() for x in (args.skip or "").split(",") if x.strip())
+            report = master.write(args.src, args.out, ref=args.reference, lufs=args.lufs, ceiling_db=args.ceiling,
+                                  max_eq_db=args.max_eq, codecs=not args.no_codecs, skip=skip, at=args.at,
+                                  max_limit_db=args.max_limit)
         elif args.cmd == "cats":
             from . import cats
 
@@ -219,6 +227,18 @@ def register(sub):
     p.add_argument("--ref", type=Path, help="a clean reference: adds SI-SDR before and after")
     p.add_argument("--at", type=float, help="start the player excerpt here, seconds")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Cleaned.wav, Removed-*.wav, PROOF.md, Listen.html")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("master", help="master a mix toward a reference: tone, width, loudness, true-peak limit, delivery report")
+    p.add_argument("src", type=Path, help="the mix")
+    p.add_argument("--reference", type=Path, help="a finished record to match (tone, width and loudness)")
+    p.add_argument("--lufs", type=float, help="integrated loudness target (default: the reference's, else -14)")
+    p.add_argument("--ceiling", type=float, default=-1.0, help="true-peak ceiling, dBTP (default -1)")
+    p.add_argument("--max-eq", type=float, default=6.0, help="largest EQ move toward the reference, dB (default 6)")
+    p.add_argument("--max-limit", type=float, default=6.0, help="deepest limiting allowed, dB (default 6)")
+    p.add_argument("--skip", help="comma-separated steps to leave out: tone,width")
+    p.add_argument("--no-codecs", action="store_true", help="skip the AAC/MP3 round-trip peak check")
+    p.add_argument("--at", type=float, help="start the player excerpt here, seconds")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Master.wav, MASTER.md, master.json, Listen.html")
     p.set_defaults(fn=_action)
     p = sub.add_parser("picture", help="play a timed cue sheet or Studio motion cues as editable music")
     p.add_argument("sheet", type=Path, help="local JSON with events or motion.cues.v1")
