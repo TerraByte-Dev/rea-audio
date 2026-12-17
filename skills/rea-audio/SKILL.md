@@ -128,6 +128,7 @@ These commands use local recordings directly and need no prior song analysis.
 | Extract a time range or transcode audio | `cut` with an explicit output extension |
 | Find a melodic phrase at a different speed or key | `trace` |
 | Reduce isolated clicks, mains hum or DC offset | `restore` and listen to the removed signal |
+| Prove a repair, mix move or plug-in did what it claims | [`proof`](references/proof.md) BEFORE AFTER: loudness, true peak, tone, distance and what was removed. Report its flags. |
 | Make a reusable bank or convert a spoken take | `voice-bank` or `voice` with a reference the user may use |
 | Make a native LMMS cover with standalone presets and editable notes | `remix` |
 | Build a custom tool, timeline or export | Reuse the JSON, CSV and NumPy files, then verify the result in the requested format |
