@@ -63,6 +63,11 @@ def _action(args):
             report = master.write(args.src, args.out, ref=args.reference, lufs=args.lufs, ceiling_db=args.ceiling,
                                   max_eq_db=args.max_eq, codecs=not args.no_codecs, skip=skip, at=args.at,
                                   max_limit_db=args.max_limit)
+        elif args.cmd == "fxmatch":
+            from . import fxmatch
+
+            _check_out_root(args.out.absolute().parent)
+            report = fxmatch.write(args.dry, args.wet, args.out, apply=args.apply)
         elif args.cmd == "look":
             from . import look
 
@@ -251,6 +256,14 @@ def register(sub):
     p.add_argument("--no-codecs", action="store_true", help="skip the AAC/MP3 round-trip peak check")
     p.add_argument("--at", type=float, help="start the player excerpt here, seconds")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Master.wav, MASTER.md, master.json, Listen.html")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("fxmatch", help="read what was done to a sound from its dry and processed takes (compressor, "
+                       "saturation, EQ, reverb, width), prove the fit, and apply the same chain to new audio")
+    p.add_argument("dry", type=Path, help="the unprocessed take")
+    p.add_argument("wet", type=Path, help="the same take after the chain (aligned automatically)")
+    p.add_argument("--apply", type=Path, help="run this file through the estimated chain (Applied.wav)")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for FX.md, fx.json, Model.wav, "
+                   "Residual.wav, IR*.wav")
     p.set_defaults(fn=_action)
     p = sub.add_parser("look", help="see a recording as a listener hears it: one PNG sheet (reassigned spectrogram, "
                        "mel, chroma, contrast, noise vs tone, onsets, tempogram) and its numbers; two files: B - A")
