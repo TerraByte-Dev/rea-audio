@@ -120,6 +120,15 @@ uv run --python 3.11 rea-audio fxmatch vocal-dry.wav vocal-mixed.wav --apply voc
 
 `fxmatch` reads what a chain did from a dry take and its processed version. It gives the compressor's threshold, ratio, attack and release, any saturation, the EQ curve, and the reverb's decay time, pre-delay and level. It then re-renders the dry take through that chain and reports how close the result is (`fit_db`), so a match is never only claimed. `--apply` puts another take through the same chain, and the impulse response is saved for any convolution plug-in. [How it estimates each stage](skills/rea-audio/references/fxmatch.md)
 
+### Take out a cough, a click or a siren
+
+```sh
+uv run --python 3.11 rea-audio inpaint take.wav --find -o candidates
+uv run --python 3.11 rea-audio inpaint take.wav --box 3.20-3.45@500-4000 --box 12.004-12.016 -o fixed
+```
+
+`inpaint` repairs a box of time and frequency. It turns an intruder down to the level of the music around it, rebuilds a dropout from both sides, or predicts a short gap or click sample by sample. Everything outside the box stays bit-identical, and `Removed.wav` lets you hear exactly what came out. `--find` lists the regions that stand out, for you or an agent to choose from. [The methods and their measured results](skills/rea-audio/references/inpaint.md)
+
 ### See it
 
 ```sh
