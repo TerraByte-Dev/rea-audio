@@ -147,6 +147,14 @@ uv run --python 3.11 rea-audio room dialogue.wav --dry lav.wav -o room
 
 `room` reads how long a recording's room rings (RT60 and EDT per octave) from the recording alone, and loops its room tone to fill edits. Give it the same take from a close mic, or record a sweep from `--make-sweep`, and it exports the room's impulse response for any convolution reverb, with DRR, C50 and C80. On 30 simulated rooms the sweep read the decay time exactly and a dry take came within 7%. [How each number is measured](skills/rea-audio/references/room.md)
 
+### Learn an instrument from a solo
+
+```sh
+uv run --python 3.11 rea-audio model flute.wav -o flute
+```
+
+`model` learns a monophonic instrument from one solo: how its harmonics and breath change with pitch and loudness, as a few kilobytes of readable tables. It also writes the performance as `Notes.mid`, with bends, expression and breath. It re-plays the solo through the tables and proves the fit on the last 30% of the solo, which the tables never saw. On synthetic flute and bowed solos, unseen notes scored within 3-8% of seen ones, and pitch landed within 1 cent. When two players overlap it says not to trust the result. [How it works and what it was measured on](skills/rea-audio/references/model.md)
+
 ### See it
 
 ```sh

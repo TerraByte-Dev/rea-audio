@@ -63,6 +63,15 @@ def _action(args):
             report = master.write(args.src, args.out, ref=args.reference, lufs=args.lufs, ceiling_db=args.ceiling,
                                   max_eq_db=args.max_eq, codecs=not args.no_codecs, skip=skip, at=args.at,
                                   max_limit_db=args.max_limit)
+        elif args.cmd == "model":
+            from . import instrument_model
+
+            _check_out_root(args.out.absolute().parent)
+            try:
+                lo, hi = (float(v) for v in args.range.split("-"))
+            except ValueError as e:
+                raise ValueError("--range is LOW-HIGH in Hz, e.g. 200-2500") from e
+            report = instrument_model.write(args.src, args.out, fmin=lo, fmax=hi)
         elif args.cmd == "room":
             from . import room
 
@@ -279,6 +288,14 @@ def register(sub):
     p.add_argument("--no-codecs", action="store_true", help="skip the AAC/MP3 round-trip peak check")
     p.add_argument("--at", type=float, help="start the player excerpt here, seconds")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Master.wav, MASTER.md, master.json, Listen.html")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("model", help="learn a monophonic solo's instrument (harmonic + noise tables by register "
+                       "and loudness) and its performance (Notes.mid, lanes.csv), re-render it, and prove the fit "
+                       "on notes it never saw")
+    p.add_argument("src", type=Path, help="a solo: one note at a time (voice, flute, sax, violin, bass line)")
+    p.add_argument("--range", default="60-2000", help="pitch range LOW-HIGH in Hz to track (default 60-2000)")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for MODEL.md, proof.json, instrument/, "
+                   "performance/, render/, residual/")
     p.set_defaults(fn=_action)
     p = sub.add_parser("room", help="read a recording's room (RT60/EDT per octave, blind), loop its room tone, and "
                        "with --dry or a sweep export its IR with DRR, C50, C80")
