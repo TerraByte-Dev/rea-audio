@@ -85,6 +85,21 @@ def test_interpreter_order_own_then_env_then_pianoreel(lone, monkeypatch):
     assert r["SHEETSAGE_PY"] == own_ss and r["SHEETSAGE_OK"] == home / "envs" / "sheetsage" / config.OK_MARKER
 
 
+def test_unreadable_drive_counts_as_missing(lone, monkeypatch):
+    # Windows raises OSError (WinError 1005) from exists() on an empty card reader or unformatted
+    # volume. resolve() must treat that home as "not built yet", not crash.
+    real = Path.exists
+
+    def exists(self, *a, **k):
+        if str(self).upper().startswith("Q:"):
+            raise OSError(22, "The volume does not contain a recognized file system")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "exists", exists)
+    r = config.resolve({"REA_AUDIO_HOME": "Q:/h"}, {})
+    assert r["APP_HOME"] == Path("Q:/h") and r["TORCH_SRC"] == r["SHEETSAGE_SRC"] == "missing"
+
+
 def test_runner_env_never_moves_the_model_caches():
     env = config.runner_env()
     for k in ("HF_HOME", "TORCH_HOME", "HF_HUB_CACHE"):

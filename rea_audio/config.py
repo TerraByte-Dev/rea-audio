@@ -63,6 +63,15 @@ def default_home(environ: Mapping[str, str] | None = None, platform: str | None 
     return Path(environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "rea-audio"
 
 
+def _exists(path: Path) -> bool:
+    """Path.exists(), but False when the drive itself can't be read (Windows raises OSError, e.g.
+    WinError 1005, for an empty card reader or unformatted volume) instead of crashing resolve()."""
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
 def env_python(env_dir: Path, platform: str | None = None) -> Path:
     """The interpreter inside a venv folder."""
     win = (platform or sys.platform).startswith("win")
@@ -89,11 +98,11 @@ def resolve(environ: Mapping[str, str] | None = None, user: dict | None = None) 
 
     def interp(var: str, own_name: str, borrowed: Path) -> tuple[Path, str]:
         own = env_python(envs / own_name)
-        if own.exists() and (env_root(own) / OK_MARKER).exists():
+        if _exists(own) and _exists(env_root(own) / OK_MARKER):
             return own, "own"
         if get(var):
             return Path(get(var)), "env"
-        if borrowed.exists():
+        if _exists(borrowed):
             return borrowed, "pianoreel"
         return own, "missing"
 
@@ -103,7 +112,7 @@ def resolve(environ: Mapping[str, str] | None = None, user: dict | None = None) 
     keys_sf2 = _KEYS / "soundfonts" / "GeneralUser-GS.sf2"
     own_sf2 = home / "soundfonts" / "GeneralUser-GS.sf2"
     fluid_default = Path("C:/tools/fluidsynth/bin/fluidsynth.exe")
-    fluid = get("REA_AUDIO_FLUIDSYNTH") or (fluid_default if fluid_default.exists() else None) \
+    fluid = get("REA_AUDIO_FLUIDSYNTH") or (fluid_default if _exists(fluid_default) else None) \
         or shutil.which("fluidsynth") or fluid_default
     return {
         "APP_HOME": home, "ENVS": envs,
@@ -112,7 +121,7 @@ def resolve(environ: Mapping[str, str] | None = None, user: dict | None = None) 
         "EXTRA_PY": p("REA_AUDIO_EXTRA_PY", env_python(ROOT / ".venv-extra")),
         "KEYS_MUSIC": p("REA_AUDIO_KEYS_MUSIC", _KEYS / "backend" / "music.py"),
         "FLUIDSYNTH": Path(fluid),
-        "SOUNDFONT": p("REA_AUDIO_SF2", keys_sf2 if keys_sf2.exists() else own_sf2),
+        "SOUNDFONT": p("REA_AUDIO_SF2", keys_sf2 if _exists(keys_sf2) else own_sf2),
         "OWN_SOUNDFONT": own_sf2,
         "MODELS": p("REA_AUDIO_MODELS", home / "models"),
         "SCRATCH": p("REA_AUDIO_TMP", home / "tmp"),
