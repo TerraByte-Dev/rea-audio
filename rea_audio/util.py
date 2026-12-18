@@ -25,11 +25,24 @@ def log(msg: str) -> None:
 def decode(path: Path | str, sr: int = SR, mono: bool = False) -> np.ndarray:
     """ffmpeg -> float32 numpy, shape (n,) mono or (n, 2) stereo. Never torchaudio (DLL trap)."""
     ch = 1 if mono else 2
+    if not mono and _channels(path) == 1:
+        # ffmpeg upmixes mono at -3 dB per side; a mono file should play at its own level in both channels
+        y = decode(path, sr, mono=True)
+        return np.repeat(y[:, None], 2, 1)
     cmd = [config.ffmpeg(), "-v", "error", "-i", str(path), "-vn", "-f", "f32le", "-acodec", "pcm_f32le",
            "-ac", str(ch), "-ar", str(sr), "-"]
     raw = subprocess.run(cmd, capture_output=True, check=True).stdout
     y = np.frombuffer(raw, dtype=np.float32)
     return y if mono else y.reshape(-1, 2)
+
+
+def _channels(path: Path | str) -> int | None:
+    try:
+        import soundfile as sf
+
+        return int(sf.info(str(path)).channels)
+    except Exception:                                                # noqa: BLE001 - any format soundfile can't read
+        return None
 
 
 def to_mono(y: np.ndarray) -> np.ndarray:

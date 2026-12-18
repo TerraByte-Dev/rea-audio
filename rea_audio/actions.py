@@ -63,6 +63,16 @@ def _action(args):
             report = master.write(args.src, args.out, ref=args.reference, lufs=args.lufs, ceiling_db=args.ceiling,
                                   max_eq_db=args.max_eq, codecs=not args.no_codecs, skip=skip, at=args.at,
                                   max_limit_db=args.max_limit)
+        elif args.cmd == "align":
+            from . import align
+
+            _check_out_root(args.out.absolute().parent)
+            report = align.write(args.ref, args.takes, args.out)
+        elif args.cmd == "comp":
+            from . import comp
+
+            _check_out_root(args.out.absolute().parent)
+            report = comp.write(args.takes, args.out, ref=args.ref, pick=args.pick)
         elif args.cmd == "inpaint":
             from . import inpaint
 
@@ -262,6 +272,20 @@ def register(sub):
     p.add_argument("--no-codecs", action="store_true", help="skip the AAC/MP3 round-trip peak check")
     p.add_argument("--at", type=float, help="start the player excerpt here, seconds")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Master.wav, MASTER.md, master.json, Listen.html")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("align", help="put takes of the same part on the reference's clock (multi-resolution DTW, "
+                       "onset-anchored), pitch unchanged: Aligned-<take>.wav and each time map")
+    p.add_argument("ref", type=Path, help="the reference take (its clock is kept)")
+    p.add_argument("takes", type=Path, nargs="+", help="takes to align to it")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Aligned-*.wav, align.json, ALIGN.md")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("comp", help="build one take from the cleanest phrase of several: align, cut at shared quiet "
+                       "points, score clipping/clicks/dropouts/extra sound/disagreement, crossfade")
+    p.add_argument("takes", type=Path, nargs="+", help="two or more takes of the same part")
+    p.add_argument("--ref", type=Path, help="whose clock the comp keeps (default: the first take)")
+    p.add_argument("--pick", help="take number per phrase, comma separated; - keeps the score's choice (e.g. 1,-,3)")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Comp.wav, Aligned-*.wav, comp.json, "
+                   "COMP.md")
     p.set_defaults(fn=_action)
     p = sub.add_parser("inpaint", help="spectral repair in a time/frequency box: take out a cough, squeak, phone or "
                        "siren, or fill a dropout or gap from the sound around it; --find lists candidate boxes")

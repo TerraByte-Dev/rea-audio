@@ -129,6 +129,15 @@ uv run --python 3.11 rea-audio inpaint take.wav --box 3.20-3.45@500-4000 --box 1
 
 `inpaint` repairs a box of time and frequency. It turns an intruder down to the level of the music around it, rebuilds a dropout from both sides, or predicts a short gap or click sample by sample. Everything outside the box stays bit-identical, and `Removed.wav` lets you hear exactly what came out. `--find` lists the regions that stand out, for you or an agent to choose from. [The methods and their measured results](skills/rea-audio/references/inpaint.md)
 
+### Line up takes and comp the best phrases
+
+```sh
+uv run --python 3.11 rea-audio align lead.wav take2.wav -o aligned
+uv run --python 3.11 rea-audio comp take1.wav take2.wav take3.wav -o comp
+```
+
+`align` puts re-played takes on one clock, following a tempo that wanders, and keeps their pitch. On test takes it lands within about 2 ms of every syllable. `comp` aligns every take, cuts the part at the quiet points they share, and scores each phrase for clipping, clicks, dropouts, sounds only one take has, and notes the other takes outvote. It joins the cleanest phrases with short crossfades, and `--pick` lets you overrule any phrase. [How they work and what they were measured on](skills/rea-audio/references/align.md)
+
 ### See it
 
 ```sh
