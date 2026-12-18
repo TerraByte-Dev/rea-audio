@@ -112,6 +112,14 @@ uv run --python 3.11 rea-audio proof night/noisy.wav restored/Restored.wav --ref
 
 `proof` measures any before/after pair, from rea-audio or any other tool: loudness, loudness range, true peak, the change per octave band, a multi-resolution spectral distance, and what was removed (as `Removed.wav`). With `--ref` it adds SI-SDR against a clean original. It flags new clipping, loudness jumps, added latency and removed layers loud enough to hold program material. `PROOF.md` is a table ready for a report. [What each number means](skills/rea-audio/references/proof.md)
 
+### Copy a chain from before and after
+
+```sh
+uv run --python 3.11 rea-audio fxmatch vocal-dry.wav vocal-mixed.wav --apply vocal-take2.wav -o fx
+```
+
+`fxmatch` reads what a chain did from a dry take and its processed version. It gives the compressor's threshold, ratio, attack and release, any saturation, the EQ curve, and the reverb's decay time, pre-delay and level. It then re-renders the dry take through that chain and reports how close the result is (`fit_db`), so a match is never only claimed. `--apply` puts another take through the same chain, and the impulse response is saved for any convolution plug-in. [How it estimates each stage](skills/rea-audio/references/fxmatch.md)
+
 ### See it
 
 ```sh
