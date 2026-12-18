@@ -55,6 +55,32 @@ def _lock(path: Path | None):
             time.sleep(2)
 
 
+def _chunk_rows(rows: int) -> None:
+    """Run DeFormer's row-independent layers a few rows at a time. Same maths, far less memory: as
+    released, one 4 s window wants ~20 GB of VRAM (measured on an 8 GB RTX 3070: S then fits in 3.9 GiB,
+    M in 5.7 GiB, with rows=4). Patches the installed package's classes in this process only."""
+    import deformer.model.blocks as B
+    import deformer.model.layers as L
+    import torch
+
+    def chunked(fn):
+        def forward(self, x):
+            flat = x.reshape(-1, *x.shape[-2:]) if x.dim() > 3 else x
+            if x.dim() < 3 or flat.shape[0] <= rows:
+                return fn(self, x)
+            out = torch.empty_like(flat)
+            for i in range(0, flat.shape[0], rows):
+                out[i:i + rows] = fn(self, flat[i:i + rows])
+            return out.view_as(x)
+        return forward
+
+    fuse = B.JointFusionLayer._fuse
+    L.ResidualAttention.forward = chunked(L.ResidualAttention.forward)
+    L.ResidualMLP.forward = chunked(L.ResidualMLP.forward)
+    B.JointFusionLayer._fuse = lambda self, x, skip: torch.cat(
+        [fuse(self, x[i:i + 1], skip[i:i + 1]) for i in range(x.shape[0])])
+
+
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser()
@@ -64,6 +90,7 @@ def main(argv=None) -> int:
     ap.add_argument("--device", default="auto")
     ap.add_argument("--lock", type=Path)
     ap.add_argument("--overlap", type=float, default=0.5)
+    ap.add_argument("--rows", type=int, default=4, help="rows per chunk on GPU (0 = as released, ~20 GB)")
     a = ap.parse_args(argv)
     facts = {"ok": False, "model": "deformer", "checkpoint": a.ckpt.name, "licence": LICENCE, "pid": os.getpid()}
     try:
@@ -83,6 +110,9 @@ def main(argv=None) -> int:
     torch.set_num_threads(THREADS)
     device = ("cuda" if torch.cuda.is_available() else "cpu") if a.device == "auto" else a.device
     held = _lock(a.lock) if device == "cuda" else None
+    if device == "cuda" and a.rows > 0:
+        _chunk_rows(a.rows)
+        facts["rows"] = a.rows
     try:
         t0 = time.monotonic()
         data, sr = sf.read(str(a.src), dtype="float32", always_2d=True)
@@ -102,6 +132,8 @@ def main(argv=None) -> int:
         a.out.mkdir(parents=True, exist_ok=True)
         for name, sig in stems.items():
             sf.write(str(a.out / f"{name}.wav"), sig.detach().float().cpu().numpy().T, sr, subtype="FLOAT")
+        if device == "cuda":
+            facts["peak_vram_gib"] = round(torch.cuda.max_memory_allocated() / 2**30, 2)
         facts.update(ok=True, device=device, seconds=round(time.monotonic() - t0, 1),
                      audio_seconds=round(len(data) / sr, 2), stems=list(stems), rate_hz=sr)
     finally:
