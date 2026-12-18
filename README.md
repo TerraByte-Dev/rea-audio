@@ -138,6 +138,15 @@ uv run --python 3.11 rea-audio comp take1.wav take2.wav take3.wav -o comp
 
 `align` puts re-played takes on one clock, following a tempo that wanders, and keeps their pitch. On test takes it lands within about 2 ms of every syllable. `comp` aligns every take, cuts the part at the quiet points they share, and scores each phrase for clipping, clicks, dropouts, sounds only one take has, and notes the other takes outvote. It joins the cleanest phrases with short crossfades, and `--pick` lets you overrule any phrase. [How they work and what they were measured on](skills/rea-audio/references/align.md)
 
+### Read the room
+
+```sh
+uv run --python 3.11 rea-audio room dialogue.wav -o room
+uv run --python 3.11 rea-audio room dialogue.wav --dry lav.wav -o room
+```
+
+`room` reads how long a recording's room rings (RT60 and EDT per octave) from the recording alone, and loops its room tone to fill edits. Give it the same take from a close mic, or record a sweep from `--make-sweep`, and it exports the room's impulse response for any convolution reverb, with DRR, C50 and C80. On 30 simulated rooms the sweep read the decay time exactly and a dry take came within 7%. [How each number is measured](skills/rea-audio/references/room.md)
+
 ### See it
 
 ```sh

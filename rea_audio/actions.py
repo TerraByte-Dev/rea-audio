@@ -63,6 +63,13 @@ def _action(args):
             report = master.write(args.src, args.out, ref=args.reference, lufs=args.lufs, ceiling_db=args.ceiling,
                                   max_eq_db=args.max_eq, codecs=not args.no_codecs, skip=skip, at=args.at,
                                   max_limit_db=args.max_limit)
+        elif args.cmd == "room":
+            from . import room
+
+            _check_out_root(args.out.absolute().parent)
+            if not args.make_sweep and args.src is None:
+                raise ValueError("Give a recording, or --make-sweep")
+            report = room.write(args.src, args.out, dry=args.dry, tone_s=args.tone_s, make=args.make_sweep)
         elif args.cmd == "align":
             from . import align
 
@@ -272,6 +279,16 @@ def register(sub):
     p.add_argument("--no-codecs", action="store_true", help="skip the AAC/MP3 round-trip peak check")
     p.add_argument("--at", type=float, help="start the player excerpt here, seconds")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Master.wav, MASTER.md, master.json, Listen.html")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("room", help="read a recording's room (RT60/EDT per octave, blind), loop its room tone, and "
+                       "with --dry or a sweep export its IR with DRR, C50, C80")
+    p.add_argument("src", type=Path, nargs="?", help="the recording in the room")
+    p.add_argument("--dry", type=Path, help="the same performance before the room (a close mic, a DI) or the sweep "
+                   "that was played: exports IR.wav")
+    p.add_argument("--tone-s", type=float, default=30.0, help="length of RoomTone.wav in seconds (default 30)")
+    p.add_argument("--make-sweep", action="store_true", help="only write Sweep.wav to play in the room")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for ROOM.md, room.json, RoomTone.wav, "
+                   "IR.wav")
     p.set_defaults(fn=_action)
     p = sub.add_parser("align", help="put takes of the same part on the reference's clock (multi-resolution DTW, "
                        "onset-anchored), pitch unchanged: Aligned-<take>.wav and each time map")
