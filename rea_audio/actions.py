@@ -63,6 +63,12 @@ def _action(args):
             report = master.write(args.src, args.out, ref=args.reference, lufs=args.lufs, ceiling_db=args.ceiling,
                                   max_eq_db=args.max_eq, codecs=not args.no_codecs, skip=skip, at=args.at,
                                   max_limit_db=args.max_limit)
+        elif args.cmd == "inpaint":
+            from . import inpaint
+
+            _check_out_root(args.out.absolute().parent)
+            report = inpaint.write(args.src, args.out, boxes=args.box or (), method=args.method,
+                                   strength=args.strength, find_only=args.find)
         elif args.cmd == "fxmatch":
             from . import fxmatch
 
@@ -256,6 +262,19 @@ def register(sub):
     p.add_argument("--no-codecs", action="store_true", help="skip the AAC/MP3 round-trip peak check")
     p.add_argument("--at", type=float, help="start the player excerpt here, seconds")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Master.wav, MASTER.md, master.json, Listen.html")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("inpaint", help="spectral repair in a time/frequency box: take out a cough, squeak, phone or "
+                       "siren, or fill a dropout or gap from the sound around it; --find lists candidate boxes")
+    p.add_argument("src", type=Path, help="the recording")
+    p.add_argument("--box", action="append", help="START-END seconds, optionally @LOW-HIGH Hz (repeatable), "
+                   "e.g. 3.2-3.45@500-4000")
+    p.add_argument("--method", choices=("auto", "attenuate", "replace", "ar"), default="auto",
+                   help="auto: ar for full-band boxes up to 30 ms, else attenuate")
+    p.add_argument("--strength", choices=("gentle", "normal", "strong"), default="normal",
+                   help="attenuate only: how readily a cell counts as the intruder")
+    p.add_argument("--find", action="store_true", help="only list candidate boxes (inpaint.json), change nothing")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Repaired.wav, Removed.wav, "
+                   "inpaint.json, INPAINT.md")
     p.set_defaults(fn=_action)
     p = sub.add_parser("fxmatch", help="read what was done to a sound from its dry and processed takes (compressor, "
                        "saturation, EQ, reverb, width), prove the fit, and apply the same chain to new audio")
