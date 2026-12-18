@@ -45,7 +45,22 @@ uv pip install --python <TORCH_PY> --no-deps ./DeFormer        # torch and torch
 It needs a GPU. On CPU, one 4-second window of DeFormer-S went past 14 GB of RAM and was killed. Without CUDA the
 runner stops (exit 4) unless you pass `--device cpu` to it directly.
 
-How it was checked here: the runner and the whole `stems` path were run end to end with DeFormer's own package. The
-checkpoints were built from its released configs, because the real weights could not be downloaded in the test
-environment. The DeFormer-S config's parameter count matches the release (46.0M). The audio quality of the real
-weights is not measured by rea-audio yet. Run `rea-audio stems` on a song you know and read `STEMS.md`.
+As released, one 4-second window wants about 20 GB of VRAM. On an 8 GB card it runs out of memory. The runner
+therefore runs DeFormer's row-independent layers (attention, MLP, fusion) a few rows at a time. The maths is the
+same and the memory use is far lower. `--rows 4` is the default, and `--rows 0` runs it as released.
+`separator.json` records the rows used and the peak VRAM.
+
+Measured with the real weights on an RTX 3070 (8 GB), 30-second excerpts of four songs:
+
+| Model | Peak VRAM (over baseline) | Time per 30 s of audio |
+|---|---|---|
+| DeFormer-S (`deformer_s.pt`) | 4.2 GB | 156-166 s |
+| DeFormer-M (`deformer_m.pt`) | 6.5 GB | 332 s |
+| htdemucs_6s, for scale | 0.9 GB | 13-21 s |
+
+So DeFormer is 5-10x slower than real time on a mid-range card. Use it when the extra stems matter.
+
+Quality is not measured yet. The only multitrack references available were made by htdemucs_6s itself, so scoring
+against them favours htdemucs and says nothing fair about DeFormer. On those references, DeFormer-S's vocals agree to
+11-22 dB SDR, and htdemucs to 19-29 dB, as expected. A fair test needs real multitracks (MUSDB18, MoisesDB). Until
+then, run `rea-audio stems` on a song you know and read `STEMS.md`.
