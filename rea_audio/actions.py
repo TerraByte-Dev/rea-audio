@@ -89,6 +89,15 @@ def _action(args):
 
             _check_out_root(args.out.absolute().parent)
             report = comp.write(args.takes, args.out, ref=args.ref, pick=args.pick)
+        elif args.cmd == "session":
+            from . import session
+
+            _check_out_root(args.out.absolute().parent)
+            report = session.write(args.src, args.out, match=args.match, balance=args.balance, align=args.align,
+                                   copy=args.copy, bpm=args.bpm)
+            print((args.out / "SESSION.md").read_text(encoding="utf-8"))
+            print(f"Written to {args.out}")
+            return
         elif args.cmd == "declip":
             from . import declip
 
@@ -355,6 +364,18 @@ def register(sub):
     p.add_argument("--pick", help="take number per phrase, comma separated; - keeps the score's choice (e.g. 1,-,3)")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Comp.wav, Aligned-*.wav, comp.json, "
                    "COMP.md")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("session", help="a folder of raw tracks in, a prepped mix session out (REAPER and DAWproject)")
+    p.add_argument("src", type=Path, help="folder of tracks (subfolders are read too)")
+    p.add_argument("--match", type=Path, metavar="ROUGH",
+                   help="set faders and pans to rebuild this rough mix (default: a file in the folder named rough, mix or ref)")
+    p.add_argument("--balance", action="store_true", help="a plain starting balance by role instead")
+    p.add_argument("--align", action="store_true",
+                   help="also line up close microphones on one source in time (kick in/out, snare top/bottom, DI and amp)")
+    p.add_argument("--copy", action="store_true", help="copy the audio in, so the project folder can be moved or sent")
+    p.add_argument("--bpm", type=float, help="the tempo, if you know it")
+    p.add_argument("-o", "--out", type=Path, required=True,
+                   help="new folder: Session.RPP, Session.dawproject, SESSION.md, session.json, Rough.wav")
     p.set_defaults(fn=_action)
     p = sub.add_parser("declip", help="rebuild clipped peaks (A-SPADE); every intact sample stays as it was")
     p.add_argument("src", type=Path)

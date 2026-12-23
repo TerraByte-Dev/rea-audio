@@ -167,6 +167,7 @@ def dropouts(x: np.ndarray, sr: int) -> list[tuple[int, int]]:
     return out
 
 
+FAINT = -40.0                                 # a click this far under the peak is a note, not a fault
 OVER = 5.0                    # how far (x) a click's excitation stands over the loudest within 40 ms
 
 
@@ -208,6 +209,19 @@ def clicks(x: np.ndarray, sr: int) -> list[tuple[int, int]]:
             if s0 <= p < s0 + step and (b0 - a0) * hop <= 0.003 * sr and _carries_on(x, p, sr):
                 pad = int(0.0006 * sr)
                 out.append((max(0, p - pad), min(len(x), p + pad)))
+    return out
+
+
+def _sizes(x: np.ndarray, places: list[tuple[int, int]], sr: int) -> list[float]:
+    """How loud the snap of each click is, above 2 kHz, in dB against the peak of the file."""
+    from scipy import signal
+    high = signal.butter(4, 2000, "highpass", fs=sr, output="sos")
+    peak = float(np.abs(x).max()) + 1e-12
+    out = []
+    for a, b in places:
+        i, j = max(0, a - sr // 20), min(len(x), b + sr // 20)
+        y = signal.sosfiltfilt(high, x[i:j, :2].astype(np.float64), axis=0, padlen=min(60, j - i - 1))
+        out.append(20 * math.log10(float(np.abs(y[max(0, a - i - 20):b - i + 20]).max()) / peak + 1e-12))
     return out
 
 
@@ -433,10 +447,10 @@ def analyse(path: Path, *, shown: str | None = None) -> dict:
                         f"True peak is {lv['true_peak_dbtp']:+.1f} dBTP: no sample clips, but a converter or an encoder "
                         "will."),
             fix=_cmd("ffmpeg", "-i", name, "-af", f"volume={-1.1 - lv['true_peak_dbtp']:.1f}dB", "-c:a", "pcm_f32le",
-                     f"{stem}-trimmed.wav"))
+                     f"{stem}-trimmed.wav"), kind="level")
     dc = [float(v) for v in x.astype(np.float64).mean(0)]
     worst = max(dc, key=abs)
-    if abs(worst) > 0.002:
+    if abs(worst) > 0.003:
         add("warning", f"DC offset of {20 * math.log10(abs(worst)):.0f} dBFS: it eats headroom and clicks at edits.",
             fix=_cmd("ffmpeg", "-i", name, "-af", "highpass=f=10", "-c:a", "pcm_f32le", f"{stem}-nodc.wav"))
 
@@ -465,7 +479,11 @@ def analyse(path: Path, *, shown: str | None = None) -> dict:
             _places(merged, sr))
     elif merged:
         boxes = [v for a, b in merged[:20] for v in ("--box", f"{a / sr:.4f}-{b / sr:.4f}")]
-        add("fault" if len(merged) > 2 else "warning", f"{len(merged)} click{'s' if len(merged) > 1 else ''}.",
+        loud = sum(v > FAINT for v in _sizes(x, merged, sr))
+        few = "" if len(merged) == 1 else "s"
+        add("note" if not loud else "fault" if loud > 2 else "warning",
+            f"{len(merged)} click{few}." if loud else
+            f"{len(merged)} faint click{few}, more than {-FAINT:.0f} dB under the peak: heard solo, hidden in a mix.",
             _places(merged, sr), _cmd("rea-audio", "inpaint", name, *boxes, "-o", f"{stem}-repaired"))
     h = hum(x.mean(1), sr)
     if h:
