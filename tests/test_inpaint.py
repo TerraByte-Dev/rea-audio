@@ -79,7 +79,7 @@ def test_find_points_at_the_cough_and_not_at_the_file_edges(cough):
 
 def test_boxes_parse_and_refuse_nonsense():
     assert inpaint.parse_box("1.5-2@300-4000") == {"from_s": 1.5, "to_s": 2.0, "lo_hz": 300.0, "hi_hz": 4000.0}
-    assert inpaint.parse_box("1-1.2")["hi_hz"] == SR / 2
+    assert inpaint.parse_box("1-1.2")["hi_hz"] == float("inf")       # no upper edge: up to the file's own Nyquist
     for bad in ("2-1", "a-b", "1-2@500-100"):
         with pytest.raises(ValueError):
             inpaint.parse_box(bad)

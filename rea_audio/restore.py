@@ -6,7 +6,7 @@ import tempfile
 import numpy as np
 import soundfile as sf
 
-from .util import publish_folder, write_json
+from .util import publish_folder, save_wav, write_json
 
 
 def _clicks(x):
@@ -119,8 +119,8 @@ def write(src, folder):
     with tempfile.TemporaryDirectory(dir=folder.parent) as temp:
         staged = Path(temp) / "result"
         staged.mkdir()
-        sf.write(staged / "Restored.wav", cleaned, rate, subtype="FLOAT")
-        sf.write(staged / "Removed.wav", removed, rate, subtype="FLOAT")
+        save_wav(staged / "Restored.wav", cleaned, rate, like=src)
+        save_wav(staged / "Removed.wav", removed, rate, like=src)
         write_json(staged / "repairs.json", report)
         publish_folder(staged, folder)
     return report

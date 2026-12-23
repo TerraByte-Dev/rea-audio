@@ -25,6 +25,7 @@ from __future__ import annotations
 import math
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -32,7 +33,7 @@ import soundfile as sf
 from scipy import ndimage, signal
 
 from . import config, proof
-from .util import decode, publish_folder, write_json, write_text
+from .util import decode, decode_native, publish_folder, resample, save_wav, write_json, write_text
 
 SR = 48000
 
@@ -58,7 +59,8 @@ def spectrum_curve(x: np.ndarray, sr: int = SR) -> tuple[np.ndarray, np.ndarray]
     """Long-term average spectrum of the mid, in dB per 1/3 octave, with loud moments weighted as a listener
     weighs them: frames more than 20 dB under the loudest are left out (fades and silences don't count)."""
     mid = x.mean(1) if x.ndim == 2 else x
-    f, _t, z = signal.stft(mid.astype(np.float64), sr, nperseg=8192, noverlap=6144)
+    k = max(1, round(sr / 46050))                           # the same resolution in Hz at 88.2/96 kHz
+    f, _t, z = signal.stft(mid.astype(np.float64), sr, nperseg=8192 * k, noverlap=6144 * k)
     p = np.abs(z) ** 2
     e = 10 * np.log10(p.sum(0) + 1e-20)
     keep = e > np.percentile(e, 95) - 20
@@ -90,6 +92,7 @@ def tone_curve(x: np.ndarray, ref: np.ndarray, sr: int = SR, *, max_db: float = 
 
 def apply_eq(x: np.ndarray, hz: np.ndarray, gains_db: np.ndarray, sr: int = SR, taps: int = 8191) -> np.ndarray:
     """One linear-phase FIR through the curve; the delay is removed, so the output lines up with the input."""
+    taps = (taps - 1) * max(1, round(sr / 46050)) + 1       # the same length in seconds at 88.2/96 kHz
     freq = np.r_[0.0, hz, sr / 2] / (sr / 2)
     g = 10 ** (np.r_[gains_db[0], gains_db, gains_db[-1]] / 20)
     keep = np.r_[True, np.diff(freq) > 0]
@@ -128,14 +131,21 @@ def match_width(x: np.ndarray, ref: np.ndarray, sr: int = SR, *, max_db: float =
 
 # ---------------------------------------------------------------- limiter
 
-def limit(x: np.ndarray, sr: int = SR, *, ceiling_db: float = -1.0, lookahead_ms: float = 5.0,
-          release_ms: float = 60.0) -> tuple[np.ndarray, dict]:
-    """Look-ahead limiter on the 4x oversampled peak of all channels together (linked, so the image holds)."""
+def sample_peaks(x: np.ndarray) -> np.ndarray:
+    """The 4x oversampled peak of all channels together around each sample."""
     x = np.atleast_2d(x.T).T.astype(np.float64)
-    ceil = 10 ** (ceiling_db / 20) * 0.995               # a hair under, for the resampler's own ripple
     over = np.abs(signal.resample_poly(x, 4, 1, axis=0)).max(1)
     peak = over.reshape(-1, 4).max(1)[: len(x)]
-    peak = np.pad(peak, (0, len(x) - len(peak)), mode="edge")
+    return np.pad(peak, (0, len(x) - len(peak)), mode="edge")
+
+
+def limit(x: np.ndarray, sr: int = SR, *, ceiling_db: float = -1.0, lookahead_ms: float = 5.0,
+          release_ms: float = 60.0, peak: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+    """Look-ahead limiter on the 4x oversampled peak of all channels together (linked, so the image holds).
+    `peak` is sample_peaks(x) when the caller already has it (it scales with gain, so it is worth keeping)."""
+    x = np.atleast_2d(x.T).T.astype(np.float64)
+    ceil = 10 ** (ceiling_db / 20) * 0.995               # a hair under, for the resampler's own ripple
+    peak = sample_peaks(x) if peak is None else peak
     need = np.minimum(1.0, ceil / np.maximum(peak, 1e-12))
     la = max(1, int(lookahead_ms / 1000 * sr))
     # the gain has reached its floor by the time the peak arrives: a minimum over the look-ahead...
@@ -183,27 +193,27 @@ except Exception:                          # noqa: BLE001 - numba is optional
 
 def codec_peaks(x: np.ndarray, sr: int = SR) -> dict:
     """Encode to AAC 256k and MP3 320k with ffmpeg, decode, and measure the true peak each one comes back with."""
-    out = {}
+    codecs = {"aac_256k": (["-c:a", "aac", "-b:a", "256k"], "m4a"),
+              "mp3_320k": (["-c:a", "libmp3lame", "-b:a", "320k"], "mp3")}
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "m.wav"
         sf.write(src, x, sr, subtype="FLOAT")
-        for name, args, ext in (("aac_256k", ["-c:a", "aac", "-b:a", "256k"], "m4a"),
-                                ("mp3_320k", ["-c:a", "libmp3lame", "-b:a", "320k"], "mp3")):
+
+        def one(name):
+            args, ext = codecs[name]
             enc = Path(tmp) / f"e.{ext}"
             r = subprocess.run([config.ffmpeg(), "-v", "error", "-y", "-i", str(src), *args, str(enc)],
                                capture_output=True, check=False)
-            if r.returncode:
-                out[name] = None
-                continue
-            y = decode(enc, sr=sr)
-            out[name] = proof.true_peak_db(y, sr)
-    return out
+            return None if r.returncode else proof.true_peak_db(decode(enc, sr=sr), sr)
+
+        with ThreadPoolExecutor(2) as pool:
+            return dict(zip(codecs, pool.map(one, codecs)))
 
 
 # ---------------------------------------------------------------- the chain
 
 def _lufs(x, sr):
-    return proof.loudness(x, sr)["integrated_lufs"]
+    return proof.integrated_lufs(x, sr)
 
 
 def master(x: np.ndarray, sr: int = SR, *, ref: np.ndarray | None = None, lufs: float | None = None,
@@ -226,8 +236,9 @@ def master(x: np.ndarray, sr: int = SR, *, ref: np.ndarray | None = None, lufs: 
     steps["loudness"] = {"target_lufs": round(float(target), 2),
                          "from": "--lufs" if lufs is not None else ("reference" if ref is not None else "default -14")}
     ceil = ceiling_db
+    lu, peak = _lufs(y, sr), sample_peaks(y)
     for _round in range(3):                 # a codec over lowers the ceiling once or twice
-        out, lim = _loud_and_limited(y, sr, target, ceil, max_limit_db)
+        out, lim = _loud_and_limited(y, sr, target, ceil, max_limit_db, lu, peak)
         steps["limiter"] = lim
         if not codecs:
             break
@@ -240,14 +251,15 @@ def master(x: np.ndarray, sr: int = SR, *, ref: np.ndarray | None = None, lufs: 
     return out.astype(np.float32), steps
 
 
-def _loud_and_limited(y, sr, target, ceil, max_limit_db):
-    lu = _lufs(y, sr)
+def _loud_and_limited(y, sr, target, ceil, max_limit_db, lu=None, peak=None):
+    lu = _lufs(y, sr) if lu is None else lu
     if lu is None:
         raise ValueError("The mix is too quiet or too short to measure its loudness.")
     gain = target - lu
     capped = False
+    peak = sample_peaks(y) if peak is None else peak
     for _ in range(6):                       # limiting costs loudness; push the gain until the master is there
-        out, lim = limit(y * 10 ** (gain / 20), sr, ceiling_db=ceil)
+        out, lim = limit(y * 10 ** (gain / 20), sr, ceiling_db=ceil, peak=peak * 10 ** (gain / 20))
         got = _lufs(out, sr)
         if lim["max_gain_reduction_db"] > max_limit_db + 0.25:
             # never squash past the cap to hit a number: back the gain off by the excess and say so
@@ -298,31 +310,34 @@ def write(src: Path, out: Path, *, ref: Path | None = None, lufs: float | None =
     bad = set(skip) - {"tone", "width"}
     if bad:
         raise ValueError(f"Only tone and width can be skipped (got {', '.join(sorted(bad))}).")
-    x = decode(src.resolve(), sr=SR)
-    r = decode(ref.resolve(), sr=SR) if ref else None
-    y, steps = master(x, SR, ref=r, lufs=lufs, ceiling_db=ceiling_db, max_eq_db=max_eq_db, codecs=codecs, skip=skip,
+    x, sr = decode_native(src.resolve())
+    r = None
+    if ref:
+        r, sr_ref = decode_native(ref.resolve())
+        r = resample(r, sr_ref, sr)
+    y, steps = master(x, sr, ref=r, lufs=lufs, ceiling_db=ceiling_db, max_eq_db=max_eq_db, codecs=codecs, skip=skip,
                       max_limit_db=max_limit_db)
-    p = proof.measure(x, y, sr=SR)
+    p = proof.measure(x, y, sr=sr)
     after = p["after"]
-    report = {"format": "audio-master/1", "rate_hz": SR, "source": src.name, "reference": ref.name if ref else None,
+    report = {"format": "audio-master/1", "rate_hz": sr, "source": src.name, "reference": ref.name if ref else None,
               "steps": steps, "master": after, "delivery": delivery(after),
               "crest_loss_db": round((p["before"]["crest_db"] or 0) - (after["crest_db"] or 0), 2)}
     if r is not None:
-        fc, a = spectrum_curve(y, SR)
-        _, b = spectrum_curve(r, SR)
+        fc, a = spectrum_curve(y, sr)
+        _, b = spectrum_curve(r, sr)
         band = (fc >= 60) & (fc <= 12000)
         d = (b - a)[band]
-        report["tone_error_db_rms"] = {"before": _curve_err(x, r), "after": round(float(np.sqrt(np.mean((d - d.mean()) ** 2))), 2)}
+        report["tone_error_db_rms"] = {"before": _curve_err(x, r, sr), "after": round(float(np.sqrt(np.mean((d - d.mean()) ** 2))), 2)}
     from . import difference
     pinfo = {"changes": p["removed"]["loudest_moments"], "time_map": {"global_offset_samples": 0}, "warnings": p["flags"]}
-    player = difference._robust_preview((x, y, (x - y).astype(np.float32)), pinfo, at)
+    player = difference._robust_preview((x, y, (x - y).astype(np.float32)), pinfo, at, sr)
     player = player.replace("Robust estimate: B is shown on A\\'s clock; A − B plays what is only in A.",
                             "Master: A is the mix, B is the master. Level-match before judging tone.")
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage = Path(tmp) / "result"
         stage.mkdir()
-        sf.write(stage / "Master.wav", y, SR, subtype="FLOAT")
+        save_wav(stage / "Master.wav", y, sr, like=src)
         write_json(stage / "master.json", report)
         write_text(stage / "MASTER.md", _markdown(report, p))
         write_text(stage / "Listen.html", player)
@@ -330,9 +345,9 @@ def write(src: Path, out: Path, *, ref: Path | None = None, lufs: float | None =
     return {"folder": str(out), **report}
 
 
-def _curve_err(x, r):
-    fc, a = spectrum_curve(x, SR)
-    _, b = spectrum_curve(r, SR)
+def _curve_err(x, r, sr=SR):
+    fc, a = spectrum_curve(x, sr)
+    _, b = spectrum_curve(r, sr)
     band = (fc >= 60) & (fc <= 12000)
     d = (b - a)[band]
     return round(float(np.sqrt(np.mean((d - d.mean()) ** 2))), 2)

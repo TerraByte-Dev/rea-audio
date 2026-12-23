@@ -36,10 +36,9 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
 from scipy import signal
 
-from .util import SR, decode, publish_folder, write_json, write_text
+from .util import SR, decode, file_rate, publish_folder, resample, save_wav, write_json, write_text
 
 HOP = 44                         # ~1 ms detector frames at SR
 FRAME = 441                      # 10 ms measurement frames
@@ -522,6 +521,7 @@ def write(dry: Path, wet: Path, out: Path, *, apply: Path | None = None):
             raise ValueError(f"Provide a local audio file: {p}")
     from . import proof
     x, y = decode(dry.resolve()), decode(wet.resolve())
+    rate = file_rate(dry)                       # the chain is fitted at 44.1 kHz; files come back at the session's rate
     if np.allclose(x[:, 0], x[:, 1], atol=1e-6):
         x = x[:, 0]
     if np.allclose(y[:, 0], y[:, 1], atol=1e-6):
@@ -536,7 +536,7 @@ def write(dry: Path, wet: Path, out: Path, *, apply: Path | None = None):
     pre = chain.pop("_pre")
     srcs = chain.pop("_src")
     n = len(model)
-    info = {"format": "audio-fxmatch/1", "dry_file": dry.name, "wet_file": wet.name,
+    info = {"format": "audio-fxmatch/1", "rate_hz": rate, "dry_file": dry.name, "wet_file": wet.name,
             "alignment_samples": lag, "fitted_seconds": _r(n / SR, 2), **chain}
     applied = None
     if apply:
@@ -563,13 +563,14 @@ def write(dry: Path, wet: Path, out: Path, *, apply: Path | None = None):
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage = Path(tmp) / "result"
         stage.mkdir()
-        sf.write(stage / "Model.wav", model.astype(np.float32), SR, subtype="FLOAT")
-        sf.write(stage / "Residual.wav", (y[: len(model)] - model).astype(np.float32), SR, subtype="FLOAT")
+        save_wav(stage / "Model.wav", resample(model, SR, rate), rate, like=dry)
+        save_wav(stage / "Residual.wav", resample(y[: len(model)] - model, SR, rate), rate, like=dry)
         names = ["IR.wav"] if len(irs) == 1 else ["IR-L.wav", "IR-R.wav"]
         for nm, h in zip(names, irs):
-            sf.write(stage / nm, (h[pre:] / (np.abs(h).max() + 1e-12) * 0.9).astype(np.float32), SR, subtype="FLOAT")
+            save_wav(stage / nm, resample(h[pre:] / (np.abs(h).max() + 1e-12) * 0.9, SR, rate), rate)
         if applied is not None:
-            sf.write(stage / "Applied.wav", applied.astype(np.float32), SR, subtype="FLOAT")
+            out_rate = file_rate(apply)
+            save_wav(stage / "Applied.wav", resample(applied, SR, out_rate), out_rate, like=apply)
         write_json(stage / "fx.json", info)
         write_text(stage / "FX.md", "\n".join(md) + "\n")
         publish_folder(stage, out)

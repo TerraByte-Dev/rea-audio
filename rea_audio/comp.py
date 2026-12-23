@@ -36,12 +36,11 @@ from pathlib import Path
 
 import librosa
 import numpy as np
-import soundfile as sf
 from scipy import ndimage
 
 from . import align as al
 from .dialogue import find_clicks
-from .util import SR, decode, publish_folder, write_json, write_text
+from .util import SR, decode_native, publish_folder, resample, save_wav, write_json, write_text
 
 HOP = 512                     # scoring frame: 11.6 ms
 GAP_DB, GAP_S = 18.0, 0.12    # a shared quiet point: 18 dB under the part's typical level for 120 ms
@@ -164,10 +163,10 @@ def choose(scores: list[list[dict]], pick: list[int] | None = None) -> list[int]
     return chosen
 
 
-def render(takes: list[np.ndarray], edges: list[tuple[int, int]], chosen: list[int]) -> np.ndarray:
+def render(takes: list[np.ndarray], edges: list[tuple[int, int]], chosen: list[int], sr: int = SR) -> np.ndarray:
     """Chosen phrases joined with equal-power crossfades centred on each cut."""
     n = len(takes[0])
-    f = int(FADE_S * SR)
+    f = int(FADE_S * sr)
     out = np.zeros_like(takes[0])
     for i, ((lo, hi), k) in enumerate(zip(edges, chosen)):
         w = np.zeros(n)
@@ -209,33 +208,43 @@ def write(takes: list[Path], out: Path, *, ref: Path | None = None, pick: str | 
     if picks and any(p > len(order) for p in picks):
         raise ValueError(f"--pick names a take past the last one ({len(order)})")
     names = al._names(order)
-    raw = [decode(p.resolve(), sr=SR).astype(np.float64) for p in order]
-    x = raw[0]
-    aligned, clip_masks, info_takes = [x], [np.abs(x).max(1) >= 0.9886 if x.ndim == 2 else np.abs(x) >= 0.9886], []
+    # every take at the reference's own rate; timing and scores are read from 44.1 kHz copies
+    x, sr = decode_native(order[0].resolve())
+    raw = [x.astype(np.float64)]
+    for p in order[1:]:
+        t, sr_t = decode_native(p.resolve())
+        raw.append(resample(t, sr_t, sr).astype(np.float64))
+    x, x_an = raw[0], resample(raw[0], sr, SR)
+
+    def on_analysis_clock(hot: np.ndarray) -> np.ndarray:
+        return hot if sr == SR else hot[np.minimum(np.arange(len(x_an)) * sr // SR, len(hot) - 1)]
+    aligned, clip_masks, info_takes = [x], [on_analysis_clock(np.abs(x).max(1) >= 0.9886)], []
     info_takes.append({"take": order[0].name, "number": 1, "file": f"Aligned-{names[0]}.wav", "reference": True})
     for k, (p, y) in enumerate(zip(order[1:], raw[1:]), start=2):
-        a = al.align(x, y)
-        w = al.warp(y, a["map"], a["onsets_take"])
-        mono_raw = np.abs(y).max(1) if y.ndim == 2 else np.abs(y)
-        clip_masks.append(np.interp(a["map"], np.arange(len(mono_raw)), (mono_raw >= 0.9886).astype(float)) > 0.5)
-        if w.ndim != x.ndim:
-            w = np.repeat(w[:, None], x.shape[1], 1) if x.ndim == 2 else w.mean(1)
+        a = al.align(x_an, resample(y, sr, SR))
+        w = resample(al.onto(a, y, sr), sr, sr, n=len(x))
+        hot = (np.abs(y).max(1) >= 0.9886).astype(float)
+        clip_masks.append(np.interp(a["map"] * sr / SR, np.arange(len(hot)), hot) > 0.5)
+        if w.shape[1] != x.shape[1]:
+            w = np.repeat(w, 2, 1) if x.shape[1] == 2 else w.mean(1, keepdims=True)
         aligned.append(w)
         info_takes.append({"take": p.name, "number": k, "file": f"Aligned-{names[k - 1]}.wav",
                            "offset_s": a["offset_s"], "tempo_ratio": a["tempo_ratio"], "stretched_s": a["stretched_s"]})
     # level-match every take to the reference over the moments both play
-    lr = _loud(x)
+    heard = [resample(t, sr, SR, n=len(x_an)) for t in aligned]
+    lr = _loud(heard[0])
     for k in range(1, len(aligned)):
-        lk = _loud(aligned[k])
+        lk = _loud(heard[k])
         m = min(len(lr), len(lk))
         both = (lr[:m] > lr.max() - 40) & (lk[:m] > lk.max() - 40)
         g = float(np.clip(np.median(lr[:m][both] - lk[:m][both]), -12, 12)) if both.sum() > 10 else 0.0
-        aligned[k] = aligned[k] * 10 ** (g / 20)
+        aligned[k], heard[k] = aligned[k] * 10 ** (g / 20), heard[k] * 10 ** (g / 20)
         info_takes[k]["gain_db"] = round(g, 2)
-    edges = phrases([_loud(t) for t in aligned], len(x))
-    scores = score(aligned, clip_masks, edges)
+    edges = phrases([_loud(t) for t in heard], len(x_an))
+    scores = score(heard, clip_masks, edges)
     chosen = choose(scores, picks)
-    y = render(aligned, edges, chosen)
+    cuts = [min(len(x), round(lo * sr / SR)) for lo, _ in edges] + [len(x)]
+    y = render(aligned, list(pairwise(cuts)), chosen, sr)
     peak = float(np.abs(y).max())
     if peak > 0.999:
         y = y * (0.999 / peak)
@@ -246,7 +255,7 @@ def write(takes: list[Path], out: Path, *, ref: Path | None = None, pick: str | 
                    "picked": bool(picks and i < len(picks) and picks[i] > 0),
                    "scores": [{"take": k + 1, "total": r["total"], **r["measures"], "why": w}
                               for k, (r, w) in enumerate(zip(row, reasons))]})
-    info = {"format": "audio-comp/1", "takes": info_takes, "phrases": ph,
+    info = {"format": "audio-comp/1", "rate_hz": sr, "takes": info_takes, "phrases": ph,
             "judged": ["clipping", "clicks", "dropouts", "extra"] + (["disagreement"] if len(order) >= 3 else []),
             "pick": ",".join(str(c + 1) for c in chosen)}
     md = ["# Comp", "", f"{len(order)} takes, {len(edges)} phrases, on {order[0].name}'s clock.", "",
@@ -266,9 +275,9 @@ def write(takes: list[Path], out: Path, *, ref: Path | None = None, pick: str | 
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage = Path(tmp) / "result"
         stage.mkdir()
-        sf.write(stage / "Comp.wav", y.astype(np.float32), SR, subtype="FLOAT")
+        save_wav(stage / "Comp.wav", y, sr, like=order[0])
         for t, w in zip(info_takes, aligned):
-            sf.write(stage / t["file"], w.astype(np.float32), SR, subtype="FLOAT")
+            save_wav(stage / t["file"], w, sr, like=order[0])
         write_json(stage / "comp.json", info)
         write_text(stage / "COMP.md", "\n".join(md) + "\n")
         publish_folder(stage, out)

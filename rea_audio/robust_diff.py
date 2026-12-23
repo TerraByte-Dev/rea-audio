@@ -350,10 +350,10 @@ def compare(a: np.ndarray, b: np.ndarray, *, offset: int | None = None, strength
     return (a.astype(np.float32), bw, out_a, out_b), info
 
 
-def events(x: np.ndarray, top: int = 5) -> list[dict]:
+def events(x: np.ndarray, top: int = 5, sr: int = SR) -> list[dict]:
     """The loudest 100 ms windows of a result, at least a second apart."""
     m = _mono(x).astype(np.float64)
-    block = SR // 10
+    block = sr // 10
     p = np.add.reduceat(m * m, np.arange(0, len(m), block)) / block
     out = []
     for j in np.argsort(-p):

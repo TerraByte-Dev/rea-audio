@@ -34,10 +34,9 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
 from scipy import ndimage, signal
 
-from .util import SR, decode, publish_folder, write_json, write_text
+from .util import SR, decode, file_rate, publish_folder, resample, save_wav, write_json, write_text
 
 OCT = (125, 250, 500, 1000, 2000, 4000, 8000)
 FRAME = int(0.01 * SR)
@@ -296,7 +295,8 @@ def room_tone(x: np.ndarray, seconds: float, seed: int = 0) -> tuple[np.ndarray,
                            for c in OCT}}
     if len(mono) > 2 * SR:
         from .dialogue import _mains
-        f0, harm, _ = _mains(mono, SR)
+        # on the recording itself: the loop's own repeats look like lines in a stitched tone
+        f0, harm, _ = _mains(chans.mean(1) if len(chans) > 2 * SR else mono, SR)
         if harm:
             info["hum"] = {"hz": _r(f0, 2), "harmonics": harm}
     return (tone if x.ndim == 2 else tone[:, 0]), info
@@ -336,7 +336,7 @@ def write(src: Path | None, out: Path, *, dry: Path | None = None, tone_s: float
         with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
             stage = Path(tmp) / "result"
             stage.mkdir()
-            sf.write(stage / "Sweep.wav", make_sweep().astype(np.float32), SR, subtype="FLOAT")
+            save_wav(stage / "Sweep.wav", make_sweep(), SR)
             write_text(stage / "SWEEP.md", "# Sweep\n\nPlay Sweep.wav through a speaker where the source would be, "
                        "record it with the mic you want to match, then run\n`rea-audio room recording.wav --dry "
                        "Sweep.wav -o room`.\n")
@@ -349,9 +349,10 @@ def write(src: Path | None, out: Path, *, dry: Path | None = None, tone_s: float
     if tone_s <= 0 or tone_s > 600:
         raise ValueError("--tone-s is 0-600 seconds")
     x = decode(src.resolve(), sr=SR).astype(np.float64)
+    rate = max(8000, file_rate(src))                    # read at 44.1 kHz; the files come back at the session's rate
     if np.allclose(x[:, 0], x[:, 1], atol=1e-7):
         x = x[:, 0]
-    info = {"format": "audio-room/1", "source": src.name, "blind": blind(x)}
+    info = {"format": "audio-room/1", "source": src.name, "rate_hz": rate, "blind": blind(x)}
     tone, tinfo = room_tone(x, tone_s)
     info["room_tone"] = tinfo
     ir = None
@@ -399,9 +400,9 @@ def write(src: Path | None, out: Path, *, dry: Path | None = None, tone_s: float
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage = Path(tmp) / "result"
         stage.mkdir()
-        sf.write(stage / "RoomTone.wav", tone.astype(np.float32), SR, subtype="FLOAT")
+        save_wav(stage / "RoomTone.wav", resample(tone, SR, rate), rate)
         if ir is not None:
-            sf.write(stage / "IR.wav", ir.astype(np.float32), SR, subtype="FLOAT")
+            save_wav(stage / "IR.wav", resample(ir, SR, rate), rate)
         write_json(stage / "room.json", info)
         write_text(stage / "ROOM.md", "\n".join(md) + "\n")
         publish_folder(stage, out)
