@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 import synth
-from conftest import needs_ffmpeg
+from conftest import needs_basic_pitch, needs_ffmpeg
 from rea_audio import config, form, pipeline, rhythm
 from rea_audio.lifted import bandit
 from rea_audio.util import ASR, read_json, write_json, write_wav
@@ -303,6 +303,7 @@ def _set_hint(out: Path, hint: dict) -> dict:
 
 
 @needs_ffmpeg
+@needs_basic_pitch
 def test_finalize_free_time_song_does_not_claim_a_grid(song_dir):
     hint = pipeline.kind_of(32.0, beats_rubato(32.0), ev(0.0, 0.99, 0.01, music_tonal=0.95))
     _set_hint(song_dir, hint)

@@ -22,10 +22,9 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
 
 from . import robust_diff, separators
-from .util import SR, publish_folder, write_json, write_text
+from .util import SR, file_rate, publish_folder, resample, save_wav, write_json, write_text
 
 STEMS = separators.MODELS["htdemucs_6s"]["stems"]
 SILENT_DB = -38.0      # a stem this far under its own file's mix is treated as absent
@@ -126,6 +125,7 @@ def write(a: Path, b: Path, out: Path, *, stems_a: Path | None = None, stems_b: 
           strength: float = 1.0, at=None, separator: str = "htdemucs_6s"):
     from . import difference
     x, y = difference.decode(a.resolve()), difference.decode(b.resolve())
+    rate = file_rate(a)                         # the separator works at 44.1 kHz; A's own rate comes back out
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         sa = load_dir(stems_a) if stems_a else separate(a.resolve(), Path(tmp) / "sep-a", separator)
@@ -133,7 +133,7 @@ def write(a: Path, b: Path, out: Path, *, stems_a: Path | None = None, stems_b: 
         res, summary = compare(sa, sb, mix_a=x if len(x) == len(next(iter(sa.values()))) else None,
                                mix_b=y if len(y) == len(next(iter(sb.values()))) else None, strength=strength)
         diff = res["difference"]
-        info = {"format": "audio-diff/stems-1", "rate_hz": SR, "a": a.name, "b": b.name,
+        info = {"format": "audio-diff/stems-1", "rate_hz": rate, "a": a.name, "b": b.name,
                 "separator": "given stem folders" if stems_a and stems_b else separator,
                 **summary, "stems": res["rows"], "changes": robust_diff.events(diff),
                 "equation": "per stem: silent in B -> all of A's stem; same part -> robust only-in-A; "
@@ -144,10 +144,10 @@ def write(a: Path, b: Path, out: Path, *, stems_a: Path | None = None, stems_b: 
              "background. Listen to the Replaced stems.")]
         stage = Path(tmp) / "result"
         stage.mkdir()
-        sf.write(stage / "Difference.wav", diff, SR, subtype="FLOAT")
+        save_wav(stage / "Difference.wav", resample(diff, SR, rate), rate, like=a)
         for k, v in res["parts"].items():
             name = k.replace("replaced:", "Replaced-") if k.startswith("replaced:") else f"OnlyInA-{k}"
-            sf.write(stage / f"{name}.wav", v, SR, subtype="FLOAT")
+            save_wav(stage / f"{name}.wav", resample(v, SR, rate), rate, like=a)
         xa = sum(sa.values())
         write_text(stage / "Listen.html", difference._robust_preview((xa, sum(sb.values()), diff), info, at))
         write_json(stage / "diff.json", info)

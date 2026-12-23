@@ -83,7 +83,9 @@ formant at 1.2 kHz. Timbre and held-out columns are MR-STFT distances; lower is 
 - Two players at once is caught by the slip rate, and MODEL.md says not to trust the tables.
 - About 18 s of CPU for a 20 s solo.
 
-Not yet measured on real recordings.
+On one real recording, a solo trumpet (librosa's `trumpet` example), pitch came out at 0.6 cents median with no
+slips, and the tables closed 93% of the gap between a sawtooth and the copy. That is one instrument in one room, not a
+survey.
 
 ## Limits
 

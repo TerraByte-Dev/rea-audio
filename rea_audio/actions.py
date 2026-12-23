@@ -89,6 +89,20 @@ def _action(args):
 
             _check_out_root(args.out.absolute().parent)
             report = comp.write(args.takes, args.out, ref=args.ref, pick=args.pick)
+        elif args.cmd == "session":
+            from . import session
+
+            _check_out_root(args.out.absolute().parent)
+            report = session.write(args.src, args.out, match=args.match, balance=args.balance, align=args.align,
+                                   copy=args.copy, bpm=args.bpm)
+            print((args.out / "SESSION.md").read_text(encoding="utf-8"))
+            print(f"Written to {args.out}")
+            return
+        elif args.cmd == "declip":
+            from . import declip
+
+            _check_out_root(args.out.absolute().parent)
+            report = declip.write(args.src, args.out, threshold_db=args.threshold, fit=args.fit, at=args.at)
         elif args.cmd == "inpaint":
             from . import inpaint
 
@@ -175,6 +189,27 @@ def _action(args):
     print(json.dumps(report, indent=1))
 
 
+def _qc(args):
+    from . import qc
+    from .cli import _check_out_root
+
+    try:
+        if args.out:
+            _check_out_root(args.out.absolute().parent)
+            if args.out.exists() or args.out.is_symlink():
+                raise FileExistsError(f"Choose a new output folder: {args.out}")
+        info = qc.run(args.path, tuple(args.spec or ()))
+        if args.out:
+            qc.write(info, args.out)
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+        raise SystemExit(str(error)) from error
+    print(json.dumps(info, indent=1) if args.json else qc.show(info))
+    if args.out and not args.json:
+        print(f"\nWritten to {args.out}")
+    if args.spec and not info["ok"]:
+        raise SystemExit(1)
+
+
 def _describe(parser):
     # One source of truth. New command flags appear without editing a second schema.
     fields = []
@@ -207,6 +242,15 @@ def _describe(parser):
 def register(sub):
     from . import cats
 
+    from .qc import SPECS
+    p = sub.add_parser("qc", help="what is wrong with a file or a folder of files, where, and the command that fixes "
+                                  "it; --spec checks it against a delivery spec")
+    p.add_argument("path", type=Path, nargs="+", help="audio files, or a folder of them")
+    p.add_argument("--spec", action="append", choices=list(SPECS), metavar="SPEC",
+                   help="pass or fail against a published spec (repeatable): " + ", ".join(SPECS))
+    p.add_argument("--json", action="store_true", help="print JSON instead of text")
+    p.add_argument("-o", "--out", type=Path, help="also write QC.md and qc.json to this new folder")
+    p.set_defaults(fn=_qc)
     p = sub.add_parser("motion", help="extract frame controls, spectral changes and timed hits for animation")
     p.add_argument("src", type=Path, help="local media with sound, up to 120 seconds")
     p.add_argument("--fps", type=int, choices=[24,25,30,48,50,60], default=30)
@@ -320,6 +364,27 @@ def register(sub):
     p.add_argument("--pick", help="take number per phrase, comma separated; - keeps the score's choice (e.g. 1,-,3)")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for Comp.wav, Aligned-*.wav, comp.json, "
                    "COMP.md")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("session", help="a folder of raw tracks in, a prepped mix session out (REAPER and DAWproject)")
+    p.add_argument("src", type=Path, help="folder of tracks (subfolders are read too)")
+    p.add_argument("--match", type=Path, metavar="ROUGH",
+                   help="set faders and pans to rebuild this rough mix (default: a file in the folder named rough, mix or ref)")
+    p.add_argument("--balance", action="store_true", help="a plain starting balance by role instead")
+    p.add_argument("--align", action="store_true",
+                   help="also line up close microphones on one source in time (kick in/out, snare top/bottom, DI and amp)")
+    p.add_argument("--copy", action="store_true", help="copy the audio in, so the project folder can be moved or sent")
+    p.add_argument("--bpm", type=float, help="the tempo, if you know it")
+    p.add_argument("-o", "--out", type=Path, required=True,
+                   help="new folder: Session.RPP, Session.dawproject, SESSION.md, session.json, Rough.wav")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("declip", help="rebuild clipped peaks (A-SPADE); every intact sample stays as it was")
+    p.add_argument("src", type=Path)
+    p.add_argument("--threshold", type=float, metavar="DBFS",
+                   help="treat everything beyond this level as clipped (default: find the ceiling per channel)")
+    p.add_argument("--fit", action="store_true", help="turn the result down to a -1 dBFS peak")
+    p.add_argument("--at", type=float, help="where the listening page starts, in seconds")
+    p.add_argument("-o", "--out", type=Path, required=True,
+                   help="new folder: Declipped.wav, Added.wav, Listen.html, declip.json, DECLIP.md")
     p.set_defaults(fn=_action)
     p = sub.add_parser("inpaint", help="spectral repair in a time/frequency box: take out a cough, squeak, phone or "
                        "siren, or fill a dropout or gap from the sound around it; --find lists candidate boxes")

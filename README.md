@@ -2,7 +2,7 @@
 
 **Reverse engineer audio with your coding agent.** Give it a recording and ask why the drop hits, where a riff returns or how to play that sound on a keyboard. Get timestamped evidence, audio you can solo and files you can edit.
 
-[**Open the listening room →**](https://terrabyte-dev.github.io/rea-audio/) · [15 agent prompts](https://terrabyte-dev.github.io/rea-audio/#recipes) · [Quick start](#start-with-your-agent) · [Command guide](GUIDE.md) · [Agent skill](skills/rea-audio/SKILL.md)
+[**Open the listening room →**](https://terrabyte-dev.github.io/rea-audio/) · [For audio engineers](#for-audio-engineers) · [15 agent prompts](https://terrabyte-dev.github.io/rea-audio/#recipes) · [Quick start](#start-with-your-agent) · [Command guide](GUIDE.md) · [Agent skill](skills/rea-audio/SKILL.md)
 
 [![Three listening experiments. Click to compare exports, remove a buzz or build a drum kit.](docs/listen.gif)](https://terrabyte-dev.github.io/rea-audio/)
 
@@ -13,6 +13,51 @@
 | [Compare your own WAVs](https://terrabyte-dev.github.io/rea-audio/#diff) · Select **Use my files**. The first 30 seconds stay in your tab. | [Align full takes and export the difference](#what-changed-between-two-recordings) |
 | [Remove the buzz](https://terrabyte-dev.github.io/rea-audio/#restore) · Switch to **Removed** and listen for any missing music. | [Reproduce the repair](#repair-an-existing-recording) |
 | [Cut a drum break](https://terrabyte-dev.github.io/rea-audio/#kit) · Hear a new beat made from four slices. | [Play the sequencer](https://terrabyte-dev.github.io/rea-audio/Pads.html) · [Download WAVs + SFZ + MIDI](https://terrabyte-dev.github.io/rea-audio/Pocket.zip) |
+
+## For audio engineers
+
+The jobs around the mix, from a terminal or through your agent. These run on your machine, with no models, GPU or
+upload. Your files are never changed. Results keep your sample rate,
+channels and timecode, and go to a new folder you name with `-o`.
+
+```sh
+uv tool install --python 3.11 git+https://github.com/TerraByte-Dev/rea-audio     # needs uv, Git and FFmpeg
+rea-audio session raw-tracks/ --match rough.wav -o prep
+```
+
+| You have | Run | You get |
+| --- | --- | --- |
+| A folder of raw tracks | [`session`](skills/rea-audio/references/session.md) `raw-tracks/ --match rough.wav` | A REAPER project and a DAWproject (Bitwig, Studio One, Cubase) with the faders and pans read back out of the rough mix, flipped mics set right, duplicates muted and a marker on every fault |
+| Files that just came in, or are about to go out | [`qc`](skills/rea-audio/references/qc.md) `folder/ --spec spotify` | Clipping, clicks, dropouts, hum, DC, cut tails and mismatches, each with its time and the command that fixes it. Pass or fail for Spotify, Apple, YouTube, ACX, EBU R 128, ATSC, Netflix and CD |
+| A clipped take | [`declip`](skills/rea-audio/references/declip.md) `take.wav` | The flattened peaks rebuilt, every other sample untouched |
+| A noisy or roomy voice | [`dialogue`](#clean-a-voice-take) `take.wav` | Hum, clicks, pops, noise, room and harsh s taken down, with a file of what each stage removed |
+| A cough, phone or siren | [`inpaint`](#take-out-a-cough-a-click-or-a-siren) `take.wav --find` | That box of time and frequency repaired, the rest bit-identical |
+| Several takes of one part | [`comp`](#line-up-takes-and-comp-the-best-phrases) `take1.wav take2.wav take3.wav` | The takes lined up, each phrase scored for faults, and a comp to start from |
+| A sound you want to copy | [`fxmatch`](#copy-a-chain-from-before-and-after) `dry.wav wet.wav --apply new.wav` | The compressor, EQ, saturation and reverb settings, and your take through them |
+| A room you have to match | [`room`](#read-the-room) `take.wav --dry lav.wav` | Decay times, room tone to fill edits, and an impulse response for your reverb |
+| A finished mix | [`master`](#master-toward-a-reference) `mix.wav --reference record.wav` | A master toward the reference, checked after AAC and MP3, with a delivery table |
+| Two versions of anything | [`diff`](#what-changed-between-two-recordings) or [`proof`](#prove-the-change) `before.wav after.wav` | What changed, as numbers and as audio you can play |
+
+This is the top of the `SESSION.md` it wrote for a 17-file test folder built from real CC0 stems, with faults added on
+purpose:
+
+> 15 tracks, 44.1 kHz, 0:30.000, 140 BPM (from the audio).
+>
+> The faders and pans rebuild rough3: together they explain 99.2% of it. The rest is EQ, compression, effects or
+> tracks that aren't here.
+>
+> **Check before you mix**
+> - FAULT **Audio 14**: Clipped: 25 flattened peaks, the longest 0.32 ms, at -6.0 dBFS (it was clipped first and
+>   turned down later).
+>
+> **Done, and worth knowing**
+> - **02_Kick Out**: Polarity flipped, as it is in rough3.
+> - **Gtr1 dup**: The same recording as Gtr1: muted.
+> - **Tom 2**: Nothing on it.
+
+These commands were run on real multitracks, speech in real rooms and solo instruments. The misses are published next
+to the hits: [what they got right and wrong](eval/RESULTS.md#engineer-commands-on-real-recordings). They measure and
+repair. They don't know what the song needs, so listen before you deliver.
 
 ## One WAV, four worlds
 
@@ -145,7 +190,7 @@ uv run --python 3.11 rea-audio room dialogue.wav -o room
 uv run --python 3.11 rea-audio room dialogue.wav --dry lav.wav -o room
 ```
 
-`room` reads how long a recording's room rings (RT60 and EDT per octave) from the recording alone, and loops its room tone to fill edits. Give it the same take from a close mic, or record a sweep from `--make-sweep`, and it exports the room's impulse response for any convolution reverb, with DRR, C50 and C80. On 30 simulated rooms the sweep read the decay time exactly and a dry take came within 7%. [How each number is measured](skills/rea-audio/references/room.md)
+`room` reads how long a recording's room rings (RT60 and EDT per octave) from the recording alone, and loops its room tone to fill edits. Give it the same take from a close mic, or record a sweep from `--make-sweep`, and it exports the room's impulse response for any convolution reverb, with DRR, C50 and C80. On 30 simulated rooms the sweep read the decay time exactly and a dry take came within 3%. In real rooms, 86 of 96 fifteen-second clips with a dry take landed within 20%, and 8 were refused as too noisy. [How each number is measured](skills/rea-audio/references/room.md)
 
 ### Learn an instrument from a solo
 
@@ -169,7 +214,7 @@ uv run --python 3.11 rea-audio look night/noisy.wav restored/Restored.wav -o loo
 uv run --python 3.11 rea-audio dialogue interview.wav -o clean
 ```
 
-`dialogue` runs a dialogue editor's chain in order: hum (the real mains frequency, found to 0.002 Hz), mouth clicks, plosive pops, room-tone noise, the late room tail and harsh s. Each stage writes what it found and a `Removed-<stage>.wav` you can listen to, and `PROOF.md` measures every step. Nothing generative runs, so it cannot invent a word. `--skip` any stage. [How each stage decides](skills/rea-audio/references/dialogue.md)
+`dialogue` runs a dialogue editor's chain in order: hum (the real mains frequency, found to 0.002 Hz), mouth clicks, plosive pops, room-tone noise, the late room tail and harsh s. Each stage writes what it found and a `Removed-<stage>.wav` you can listen to, and `PROOF.md` measures every step. Nothing generative runs, so it cannot invent a word. On 64 clips from real rooms, a standard intelligibility score rose in 51 and fell in 5. `--skip` any stage. [How each stage decides](skills/rea-audio/references/dialogue.md)
 
 ### Master toward a reference
 

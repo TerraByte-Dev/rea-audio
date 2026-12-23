@@ -37,8 +37,26 @@ takes the dirty take from 5.8 dB to 20.4 dB SI-SDR against the clean one (+14.6 
 On real sung vocals separated from songs, no false hum, clicks or plosives were found, and the reverb stage took
 the (intended) reverb out. So on music, or any take where the room is part of the sound, use `--skip reverb`.
 
+## Real rooms
+
+64 clips from [VOiCES](https://arxiv.org/abs/1804.05053) (CC BY 4.0): one voice at a time, played from a loudspeaker and
+recorded in 4 real rooms by a close and a far mic. A quarter had no other sound playing, the rest had babble, music or
+a television. The score is ESTOI, a standard intelligibility measure from 0 to 1, against the dry recording that was
+played.
+
+| | Before | After |
+|---|---|---|
+| All 64 clips | 0.420 | 0.460 |
+| Nothing else playing | 0.489 | 0.548 |
+| Close mic | 0.520 | 0.557 |
+| Far mic | 0.319 | 0.363 |
+| Speech over the pauses (median) | 13.3 dB | 17.2 dB |
+
+It scored better in 51 clips, the same in 8 (within 0.01) and worse in 5, all far mics with other sound playing. The
+gain is modest and real. It won't turn a far mic into a close one, and it doesn't take out a second voice or a television.
+
 ## Limits
 
 - `reverb` is gentle: a few dB of late tail, not a dry booth. Early reflections stay.
 - `noise` is stationary. A passing car or a fridge that cycles is not learned. Listen to `Removed-noise.wav`.
-- No speech model checks intelligibility yet. Check by ear against the transcript, and report the proof flags.
+- Nothing checks your take for intelligibility. Check by ear against the transcript, and report the proof flags.

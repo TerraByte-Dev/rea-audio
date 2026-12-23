@@ -30,11 +30,10 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
 from scipy import linalg, ndimage, signal
 
 from . import proof
-from .util import decode, publish_folder, write_json, write_text
+from .util import decode_native, publish_folder, resample, save_wav, write_json, write_text
 
 SR = 48000
 STAGES = ("hum", "clicks", "plosives", "noise", "reverb", "sibilance")
@@ -390,30 +389,37 @@ def write(src: Path, out: Path, *, skip=(), noise_db: float = 12.0, ref: Path | 
         raise ValueError(f"Unknown stage(s): {', '.join(sorted(bad))}. Stages: {', '.join(STAGES)}.")
     if not 3 <= noise_db <= 30:
         raise ValueError("--noise-db must be between 3 and 30.")
-    x = decode(src.resolve(), sr=SR)
-    if np.array_equal(x[:, 0], x[:, 1]):
-        x = x[:, :1]                                    # a mono take stays mono (and is cleaned once)
-    cleaned, stages, removed = chain(x, SR, skip=skip, noise_db=noise_db)
-    r = decode(ref.resolve(), sr=SR)[:, : x.shape[1]] if ref else None
-    overall = proof.measure(x, cleaned, ref=r, sr=SR)
+    x, sr = decode_native(src.resolve())
+    channels = x.shape[1]
+    if channels == 2 and np.array_equal(x[:, 0], x[:, 1]):
+        x = x[:, :1]                                    # two identical channels are cleaned once
+    cleaned, stages, removed = chain(resample(x, sr, SR), SR, skip=skip, noise_db=noise_db)
+    if sr != SR:
+        # the stages listen at 48 kHz; what they took out is taken out of the file as recorded, at its own rate
+        removed = {k: resample(v, SR, sr, n=len(x)) for k, v in removed.items()}
+        cleaned = (x - sum(removed.values(), np.zeros_like(x))).astype(np.float32)
+    r = None
+    if ref:
+        r, sr_ref = decode_native(ref.resolve())
+        r = resample(r, sr_ref, sr)[:, : x.shape[1]]
+    overall = proof.measure(x, cleaned, ref=r, sr=sr)
     overall["flags"] = [f.replace("Removed.wav", "Removed-all.wav") for f in overall["flags"]]
     overall.update(before_file=src.name, after_file="Cleaned.wav", reference_file=ref.name if ref else None)
-    info = {"format": "audio-dialogue/1", "rate_hz": SR, "source": src.name, "stages": stages, "proof": overall}
+    info = {"format": "audio-dialogue/1", "rate_hz": sr, "source": src.name, "stages": stages, "proof": overall}
     from . import difference
     pinfo = {"changes": overall["removed"]["loudest_moments"], "time_map": {"global_offset_samples": 0},
              "warnings": overall["flags"]}
     total = (x - cleaned).astype(np.float32)
-    player = difference._robust_preview((x, cleaned, total), pinfo, at)
+    player = difference._robust_preview((x, cleaned, total), pinfo, at, sr)
     player = player.replace("Robust estimate: B is shown on A\\'s clock; A − B plays what is only in A.",
                             "Dialogue: A is the take, B is Cleaned, A − B plays everything the chain removed.")
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage = Path(tmp) / "result"
         stage.mkdir()
-        sf.write(stage / "Cleaned.wav", cleaned, SR, subtype="FLOAT")
-        sf.write(stage / "Removed-all.wav", total, SR, subtype="FLOAT")
-        for k, v in removed.items():
-            sf.write(stage / f"Removed-{k}.wav", v, SR, subtype="FLOAT")
+        for name, v in {"Cleaned": cleaned, "Removed-all": total,
+                        **{f"Removed-{k}": v for k, v in removed.items()}}.items():
+            save_wav(stage / f"{name}.wav", np.repeat(v, channels // v.shape[1], 1), sr, like=src)
         write_json(stage / "dialogue.json", info)
         write_text(stage / "PROOF.md", proof.summary(overall).replace("Removed.wav", "Removed-all.wav")
                    + "\n## Stages\n\n" + "\n".join(_stage_line(s) for s in stages) + "\n")

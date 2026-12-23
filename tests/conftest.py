@@ -8,6 +8,7 @@ import os
 for _v in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMBA_NUM_THREADS"):
     os.environ.setdefault(_v, "4")
 
+import importlib.util
 import shutil
 import sys
 import tempfile
@@ -21,6 +22,10 @@ from rea_audio import config  # noqa: E402
 
 HAS_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 needs_ffmpeg = pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg/ffprobe not on PATH")
+needs_basic_pitch = pytest.mark.skipif(importlib.util.find_spec("basic_pitch") is None,
+                                       reason="Basic Pitch is not installed (rea-audio setup installs it)")
+needs_soundfont = pytest.mark.skipif(not Path(config.SOUNDFONT).exists(),
+                                     reason="no soundfont (rea-audio setup downloads it)")
 
 
 @pytest.fixture

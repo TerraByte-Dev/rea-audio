@@ -47,7 +47,7 @@ const q=s=>document.querySelector(s), buttons=[...document.querySelectorAll('.tr
 let context, sources=[], gains=[], running=false, origin=0, position=0, mode=0, boost=true;
 const bytes=data.clip.map(x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0)));
 const pcm=bytes.map(x=>new Int16Array(x.buffer,44));
-const duration=pcm[0].length/88200;
+const duration=pcm[0].length/2/data.rate;
 const db=(20*Math.log10(data.boost)).toFixed(1);
 function draw(){
  const c=q('canvas'),w=c.width=Math.ceil(c.offsetWidth*devicePixelRatio),h=c.height=Math.ceil(c.offsetHeight*devicePixelRatio);
@@ -92,7 +92,7 @@ function play(){
  context??=new AudioContext();context.resume();
  const time=context.currentTime+.015;
  for(const samples of pcm){
-   const b=context.createBuffer(2,samples.length/2,44100);
+   const b=context.createBuffer(2,samples.length/2,data.rate);
    for(let c=0;c<2;c++){
      const d=b.getChannelData(c);
      for(let i=0;i<d.length;i++)d[i]=samples[2*i+c]/32768;

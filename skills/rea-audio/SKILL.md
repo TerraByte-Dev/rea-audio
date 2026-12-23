@@ -1,6 +1,6 @@
 ---
 name: rea-audio
-description: Reverse-engineer and transform audio for open-ended projects. Analyze recordings, score actions in a video, build instruments and beats from one sound, search across files, repair audio, convert a voice with a reference, trace melodies or explain songs, speech, broadcasts and sound effects. Use for sound design, voice banks, recording character, arrangements, MIDI, LMMS and custom exports or integrations. Also supports catifying a song, One Meow and animated cat band quizzes. Local files and supported web links for breakdowns. Reply in the user's language.
+description: Reverse-engineer and transform audio for open-ended projects. Check, repair and master recordings, prep mix sessions for a DAW, score actions in a video, build instruments and beats from one sound, search across files, repair audio, convert a voice with a reference, trace melodies or explain songs, speech, broadcasts and sound effects. Use for sound design, voice banks, recording character, arrangements, MIDI, LMMS and custom exports or integrations. Also supports catifying a song, One Meow and animated cat band quizzes. Local files and supported web links for breakdowns. Reply in the user's language.
 ---
 
 # rea-audio: reverse-engineer any audio
@@ -128,6 +128,9 @@ These commands use local recordings directly and need no prior song analysis.
 | Extract a time range or transcode audio | `cut` with an explicit output extension |
 | Find a melodic phrase at a different speed or key | `trace` |
 | Reduce isolated clicks, mains hum or DC offset | `restore` and listen to the removed signal |
+| Prep raw tracks for a mix, or rebuild a rough mix's balance | [`session`](references/session.md) FOLDER [`--match` ROUGH] [`--balance`] [`--align`] [`--copy`]: writes a REAPER project and a DAWproject (Bitwig, Studio One, Cubase) with names, folders, faders, pans, polarity and markers on faults. Read `SESSION.md` out: what to fix, what was changed, and the share of the rough it explains. |
+| Check files before a mix, a master or a delivery | [`qc`](references/qc.md) FILE or FOLDER [`--spec` spotify, acx, ebu-r128, netflix, ...]: clipping, clicks, dropouts, hum, DC, polarity, cut tails, fake stereo or hi-res, odd ones out, each with its time and the command that fixes it. Clicks and clipping are measured with misses: say "none found", not "none". |
+| Rebuild clipped peaks | [`declip`](references/declip.md) FILE [`--fit`]: only the flattened samples change. Little help on noise and snares. Play Listen.html. |
 | Prove a repair, mix move or plug-in did what it claims | [`proof`](references/proof.md) BEFORE AFTER: loudness, true peak, tone, distance and what was removed. Report its flags. |
 | Work out what a plug-in chain did to a sound, or copy it onto another take | [`fxmatch`](references/fxmatch.md) DRY PROCESSED [`--apply` NEW]: compressor settings, saturation, EQ, reverb (RT60, pre-delay, wet), width, plus `fit_db`. Report the fit with the settings. |
 | Take a cough, click, squeak, phone, siren or dropout out of a recording | [`inpaint`](references/inpaint.md) FILE `--box T0-T1[@LO-HI]` (repeat) [`--method auto/attenuate/replace/ar`] [`--find`]: `--find` lists candidates only; pick boxes, then check `Removed.wav`. Attenuate takes an intruder down, not always out. |

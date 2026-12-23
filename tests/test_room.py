@@ -118,3 +118,30 @@ def test_room_command_with_a_dry_take_and_a_sweep(tmp_path):
     assert sf.info(tmp_path / "sw" / "Sweep.wav").duration == pytest.approx(10, abs=0.01)
     with pytest.raises(SystemExit, match="--make-sweep"):
         main(["room", "-o", str(tmp_path / "none")])
+
+
+def test_a_noisy_recording_is_timed_from_what_stands_clear_of_the_noise():
+    h = rir(0.6, drr_gain=1.0, seed=2)
+    x = speech(4, d=16)
+    quiet = room.ir_metrics(room.estimate_ir(x, wet(x, h, noise=3e-4))[0])
+    assert quiet["rt60_s"] == pytest.approx(room.ir_metrics(h)["rt60_s"], rel=0.15)
+    assert 25 < quiet["clear_of_noise_db"] < 90
+    loud = room.ir_metrics(room.estimate_ir(x, wet(x, h, noise=0.3))[0])
+    assert loud["rt60_s"] is None and loud["c50_db"] is None and loud["clear_of_noise_db"] < 25
+
+
+def test_room_says_when_the_impulse_response_is_mostly_noise(tmp_path):
+    x = speech(4, d=12)
+    sf.write(tmp_path / "dry.wav", x.astype(np.float32), SR)
+    sf.write(tmp_path / "far.wav", wet(x, rir(0.6, drr_gain=1.0, seed=2), noise=0.3).astype(np.float32), SR)
+    info = room.write(tmp_path / "far.wav", tmp_path / "r", dry=tmp_path / "dry.wav", tone_s=2)
+    assert info["ir"]["rt60_s"] is None
+    md = (tmp_path / "r" / "ROOM.md").read_text()
+    assert "too noisy to time" in md and "None" not in md
+
+
+def test_a_long_room_is_not_read_short_from_a_dry_take():
+    h = rir(2.4, drr_gain=1.0, seed=6)
+    x = speech(6, d=60)
+    est = room.ir_metrics(room.estimate_ir(x, wet(x, h))[0])
+    assert est["rt60_s"] == pytest.approx(room.ir_metrics(h)["rt60_s"], rel=0.05)

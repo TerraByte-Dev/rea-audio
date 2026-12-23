@@ -40,17 +40,21 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
 from scipy import ndimage, signal
 
-from .util import SR, decode, publish_folder, write_json, write_text
+from .util import SR, decode_native, publish_folder, save_wav, write_json, write_text
 
-NFFT = 2048
-HOP = 256
+NFFT, HOP = 2048, 256          # at 44.1/48 kHz; both double at 88.2/96 kHz (see _grid)
 CTX_S = 0.15
 AR_MAX_S = 0.030
 STRENGTHS = {"gentle": (90, 2.0), "normal": (90, 1.0), "strong": (75, 1.0)}   # attenuate: (percentile, headroom)
 METHODS = ("auto", "attenuate", "replace", "ar")
+
+
+def _grid(sr: int) -> tuple[int, int]:
+    """STFT size and hop with the same length in seconds at every session rate."""
+    k = max(1, round(sr / 46050))
+    return NFFT * k, HOP * k
 
 
 def parse_box(text: str) -> dict:
@@ -58,33 +62,36 @@ def parse_box(text: str) -> dict:
     if not m:
         raise ValueError(f"A box is START-END in seconds, optionally @LOW-HIGH in Hz (e.g. 3.2-3.45@500-4000): {text!r}")
     t0, t1 = float(m[1]), float(m[2])
-    lo, hi = (float(m[3]), float(m[4])) if m[3] else (0.0, SR / 2)
+    lo, hi = (float(m[3]), float(m[4])) if m[3] else (0.0, math.inf)
     if t1 <= t0 or hi <= lo:
         raise ValueError(f"A box must end after it starts: {text!r}")
-    return {"from_s": t0, "to_s": t1, "lo_hz": lo, "hi_hz": min(hi, SR / 2)}
+    return {"from_s": t0, "to_s": t1, "lo_hz": lo, "hi_hz": hi}
 
 
-def _full_band(b: dict) -> bool:
-    return b["lo_hz"] <= 20 and b["hi_hz"] >= SR / 2 * 0.95
+def _full_band(b: dict, sr: int = SR) -> bool:
+    return b["lo_hz"] <= 20 and b["hi_hz"] >= min(sr / 2 * 0.95, 20000)
 
 
 # ------------------------------------------------------------------------------------------------ STFT methods
-def _stft(x):
-    return signal.stft(x, SR, window="hann", nperseg=NFFT, noverlap=NFFT - HOP, boundary="even", padded=True)[2]
+def _stft(x, sr=SR):
+    nfft, hop = _grid(sr)
+    return signal.stft(x, sr, window="hann", nperseg=nfft, noverlap=nfft - hop, boundary="even", padded=True)[2]
 
 
-def _istft(z, n):
-    return signal.istft(z, SR, window="hann", nperseg=NFFT, noverlap=NFFT - HOP, boundary=True)[1][:n]
+def _istft(z, n, sr=SR):
+    nfft, hop = _grid(sr)
+    return signal.istft(z, sr, window="hann", nperseg=nfft, noverlap=nfft - hop, boundary=True)[1][:n]
 
 
-def _geometry(b: dict, nframes: int):
+def _geometry(b: dict, nframes: int, sr: int = SR):
     """Frame and bin ranges of the box, and the context frames on each side."""
-    f0 = max(0, math.floor(b["from_s"] * SR / HOP))
-    f1 = min(nframes, math.ceil(b["to_s"] * SR / HOP) + 1)
-    df = SR / NFFT
+    nfft, hop = _grid(sr)
+    f0 = max(0, math.floor(b["from_s"] * sr / hop))
+    f1 = min(nframes, math.ceil(b["to_s"] * sr / hop) + 1)
+    df = sr / nfft
     b0 = max(0, math.floor(b["lo_hz"] / df))
-    b1 = min(NFFT // 2 + 1, math.ceil(b["hi_hz"] / df) + 1)
-    c = max(2, int(CTX_S * SR / HOP))
+    b1 = min(nfft // 2 + 1, math.ceil(min(b["hi_hz"], sr / 2) / df) + 1)
+    c = max(2, int(CTX_S * sr / hop))
     left = np.arange(max(0, f0 - c - 2), max(0, f0 - 2))
     right = np.arange(min(nframes, f1 + 2), min(nframes, f1 + 2 + c))
     return f0, f1, b0, b1, left, right
@@ -105,13 +112,13 @@ def _context_level(mag, b0, b1, f0, f1, left, right):
     return np.exp((1 - w) * np.log(lft + eps)[:, None] + w * np.log(rgt + eps)[:, None])
 
 
-def _running_level(mag, b0, b1, f0, f1, q=90):
+def _running_level(mag, b0, b1, f0, f1, q=90, sr=SR):
     """Per bin, a running high percentile (q) over a window that holds more of the surroundings than of the box
     (3 x the box + 0.6 s): an intruder that fills the box, or one that only crosses a bin briefly (a siren's sweep),
     is the minority in every window, while the music's own changes are followed. A high percentile, not the median,
     because tonal music leaves most of a bin's frames empty and a median would call every note an intruder."""
     n = f1 - f0
-    half = n + int(0.3 * SR / HOP)
+    half = n + int(0.3 * sr / _grid(sr)[1])
     lo, hi = max(0, f0 - half), min(mag.shape[1], f1 + half)
     seg = np.log(mag[b0:b1, lo:hi] + 1e-12)
     med = ndimage.percentile_filter(seg, q, size=(1, 2 * half + 1), mode="nearest")
@@ -128,33 +135,33 @@ def _taper(n: int, edge: int) -> np.ndarray:
     return w
 
 
-def attenuate(x: np.ndarray, b: dict, strength: str = "normal") -> np.ndarray:
+def attenuate(x: np.ndarray, b: dict, strength: str = "normal", sr: int = SR) -> np.ndarray:
     """x: (n, ch). Returns the repaired x; only the cells in the box are turned down, never up."""
-    zs = [_stft(x[:, c]) for c in range(x.shape[1])]
+    zs = [_stft(x[:, c], sr) for c in range(x.shape[1])]
     mid = np.abs(np.mean(zs, axis=0)) if len(zs) > 1 else np.abs(zs[0])
-    f0, f1, b0, b1, left, right = _geometry(b, mid.shape[1])
+    f0, f1, b0, b1, left, right = _geometry(b, mid.shape[1], sr)
     # the music's level: whichever is higher of the edges' level carried across the box and the running level
     q, headroom = STRENGTHS[strength]
-    ref = np.maximum(_context_level(mid, b0, b1, f0, f1, left, right), _running_level(mid, b0, b1, f0, f1, q))
+    ref = np.maximum(_context_level(mid, b0, b1, f0, f1, left, right), _running_level(mid, b0, b1, f0, f1, q, sr))
     cur = mid[b0:b1, f0:f1]
     g = np.minimum(1.0, headroom * ref / (cur + 1e-12))
     # taper the mask's strength at the box edges: 2 bins in frequency (unless at DC / Nyquist), 2 frames in time
-    tf = _taper(b1 - b0 + 4, 2)[2:-2] if not _full_band(b) else np.ones(b1 - b0)
+    tf = _taper(b1 - b0 + 4, 2)[2:-2] if not _full_band(b, sr) else np.ones(b1 - b0)
     tt = _taper(f1 - f0 + 4, 2)[2:-2]
     g = 1 - (1 - g) * tf[:, None] * tt[None, :]
-    return _apply(x, zs, (b0, b1, f0, f1), g)
+    return _apply(x, zs, (b0, b1, f0, f1), g, sr)
 
 
-def replace(x: np.ndarray, b: dict) -> np.ndarray:
+def replace(x: np.ndarray, b: dict, sr: int = SR) -> np.ndarray:
     """Rebuild the box from context magnitudes with phase continued from both edges."""
-    zs = [_stft(x[:, c]) for c in range(x.shape[1])]
+    zs = [_stft(x[:, c], sr) for c in range(x.shape[1])]
     out = []
     for z in zs:
         mag = np.abs(z)
-        f0, f1, b0, b1, left, right = _geometry(b, mag.shape[1])
+        f0, f1, b0, b1, left, right = _geometry(b, mag.shape[1], sr)
         ref = _context_level(mag, b0, b1, f0, f1, left, right)
         k = np.arange(b0, b1)
-        expected = 2 * np.pi * k * HOP / NFFT
+        expected = 2 * np.pi * k * HOP / NFFT                       # the ratio is the same at every rate
 
         n = f1 - f0
         steps = np.arange(1, n + 1)[None, :]
@@ -166,14 +173,14 @@ def replace(x: np.ndarray, b: dict) -> np.ndarray:
         w = np.linspace(0, 1, n)[None, :]
         cplx = (1 - w) * np.exp(1j * ph_l) + w * np.exp(1j * ph_r)
         new = ref * cplx / (np.abs(cplx) + 1e-9)
-        tf = _taper(b1 - b0 + 4, 2)[2:-2] if not _full_band(b) else np.ones(b1 - b0)
+        tf = _taper(b1 - b0 + 4, 2)[2:-2] if not _full_band(b, sr) else np.ones(b1 - b0)
         mix = tf[:, None] * np.ones((1, n))
         mix[:, :1] *= 0.5
         mix[:, -1:] *= 0.5
         z2 = z.copy()
         z2[b0:b1, f0:f1] = (1 - mix) * z[b0:b1, f0:f1] + mix * new
         out.append(z2)
-    return _merge(x, zs, out, (f0, f1))
+    return _merge(x, zs, out, (f0, f1), sr)
 
 
 def _advance(z, b0, b1, expected, frames) -> np.ndarray:
@@ -189,24 +196,25 @@ def _advance(z, b0, b1, expected, frames) -> np.ndarray:
     return expected + np.angle(acc)
 
 
-def _apply(x, zs, box, g):
+def _apply(x, zs, box, g, sr=SR):
     b0, b1, f0, f1 = box
     out = []
     for z in zs:
         z2 = z.copy()
         z2[b0:b1, f0:f1] *= g
         out.append(z2)
-    return _merge(x, zs, out, (f0, f1))
+    return _merge(x, zs, out, (f0, f1), sr)
 
 
-def _merge(x, zs, out, frames):
+def _merge(x, zs, out, frames, sr=SR):
     """x + (istft(changed) - istft(original)) only around the box: the rest of the file stays bit-identical."""
     f0, f1 = frames
-    lo = max(0, (f0 - NFFT // HOP - 2) * HOP)
-    hi = min(len(x), (f1 + NFFT // HOP + 2) * HOP)
+    nfft, hop = _grid(sr)
+    lo = max(0, (f0 - nfft // hop - 2) * hop)
+    hi = min(len(x), (f1 + nfft // hop + 2) * hop)
     y = x.copy()
     for c, (z, z2) in enumerate(zip(zs, out)):
-        d = _istft(z2, len(x)) - _istft(z, len(x))
+        d = _istft(z2, len(x), sr) - _istft(z, len(x), sr)
         y[lo:hi, c] += d[lo:hi]
     return y
 
@@ -226,11 +234,11 @@ def _extrapolate(hist: np.ndarray, coef: np.ndarray, n: int) -> np.ndarray:
     return signal.lfilter([1.0], a, np.zeros(n), zi=zi)[0]
 
 
-def ar(x: np.ndarray, b: dict) -> np.ndarray:
+def ar(x: np.ndarray, b: dict, sr: int = SR) -> np.ndarray:
     """Forward prediction from the left, backward prediction from the right, raised-cosine crossfade
     (the weighted forward-backward AR extrapolation used for gaps in tonal audio). A long, high-order predictor:
     at 44.1 kHz a low note needs hundreds of samples of memory to be continued."""
-    lo, hi = round(b["from_s"] * SR), round(b["to_s"] * SR)
+    lo, hi = round(b["from_s"] * sr), round(b["to_s"] * sr)
     n = hi - lo
     ctx = max(16384, 8 * n)
     y = x.copy()
@@ -251,27 +259,52 @@ def ar(x: np.ndarray, b: dict) -> np.ndarray:
     return y
 
 
-def repair(x: np.ndarray, b: dict, method: str = "auto", strength: str = "normal") -> tuple[np.ndarray, str]:
+def repair(x: np.ndarray, b: dict, method: str = "auto", strength: str = "normal", sr: int = SR
+           ) -> tuple[np.ndarray, str]:
     if method == "auto":
-        method = "ar" if (_full_band(b) and b["to_s"] - b["from_s"] <= AR_MAX_S) else "attenuate"
+        method = "ar" if (_full_band(b, sr) and b["to_s"] - b["from_s"] <= AR_MAX_S) else "attenuate"
     if method == "ar" and b["to_s"] - b["from_s"] > 0.1:
         raise ValueError("ar rebuilds at most 100 ms; use --method replace for a longer gap")
-    if method == "attenuate":
-        return attenuate(x, b, strength), method
-    return {"replace": replace, "ar": ar}[method](x, b), method
+    # only the neighbourhood matters: work on it alone (a one-second cough in an hour-long file is a one-second job),
+    # cut on the STFT grid so the result is the same as working on the whole file
+    hop = _grid(sr)[1]
+    reach = 4 * (b["to_s"] - b["from_s"]) + 1.5
+    lo = max(0, int((b["from_s"] - reach) * sr) // hop * hop)
+    hi = min(len(x), (int((b["to_s"] + reach) * sr) // hop + 1) * hop)
+    near = {**b, "from_s": b["from_s"] - lo / sr, "to_s": b["to_s"] - lo / sr}
+    part = x[lo:hi]
+    fixed = (attenuate(part, near, strength, sr) if method == "attenuate" else
+             {"replace": replace, "ar": ar}[method](part, near, sr))
+    y = x.copy()
+    y[lo:hi] = fixed
+    return y, method
 
 
 # ------------------------------------------------------------------------------------------------ find
-def find(x: np.ndarray, *, excess_db: float = 12.0, limit: int = 12) -> list[dict]:
+def _running_median(db: np.ndarray, width: int) -> np.ndarray:
+    """Running median along time. 1.5 s of context changes slowly, so it is taken on every fourth frame's
+    neighbourhood and interpolated: a full song in seconds instead of minutes."""
+    step = 4
+    if db.shape[1] < step * 8:
+        return ndimage.median_filter(db, size=(1, width), mode="nearest")
+    coarse = ndimage.median_filter(db[:, ::step], size=(1, max(3, (width // step) | 1)), mode="nearest")
+    at = np.minimum(np.arange(db.shape[1]) / step, coarse.shape[1] - 1)
+    i = np.minimum(at.astype(int), coarse.shape[1] - 2)
+    w = (at - i).astype(np.float32)
+    return coarse[:, i] * (1 - w) + coarse[:, i + 1] * w
+
+
+def find(x: np.ndarray, *, excess_db: float = 12.0, limit: int = 12, sr: int = SR) -> list[dict]:
     """Regions standing excess_db over the same bins' 1.5 s running median: candidates, not verdicts."""
     m = x.mean(1) if x.ndim == 2 else x
-    hop = 512
-    f, t, z = signal.stft(m, SR, nperseg=2048, noverlap=2048 - hop)
-    db = 20 * np.log10(np.abs(z) + 1e-9)
-    width = max(3, int(1.5 * SR / hop) | 1)
-    med = ndimage.median_filter(db, size=(1, width), mode="nearest")
+    nfft, hop = _grid(sr)
+    hop *= 2
+    f, t, z = signal.stft(m, sr, nperseg=nfft, noverlap=nfft - hop)
+    db = (20 * np.log10(np.abs(z) + 1e-9)).astype(np.float32)
+    width = max(3, int(1.5 * sr / hop) | 1)
+    over = db - _running_median(db, width)
     floor = np.percentile(db, 99) - 70
-    hot = ((db - med) > excess_db) & (db > floor)
+    hot = (over > excess_db) & (db > floor)
     hot = ndimage.binary_closing(hot, structure=np.ones((3, 3)))
     lab, _n = ndimage.label(hot)
     edge = 0.06
@@ -284,10 +317,10 @@ def find(x: np.ndarray, *, excess_db: float = 12.0, limit: int = 12) -> list[dic
             continue
         fr, tr = sl
         t0, t1 = float(t[tr.start]), float(t[min(tr.stop, len(t) - 1)])
-        if t0 < edge or t1 > len(m) / SR - edge:                     # the file's own start and end are not events
+        if t0 < edge or t1 > len(m) / sr - edge:                     # the file's own start and end are not events
             continue
         lo, hi = float(f[fr.start]), float(f[min(fr.stop, len(f) - 1)])
-        ex = float(np.mean((db - med)[sl][cells]))
+        ex = float(np.mean(over[sl][cells]))
         dur = t1 - t0
         kind = ("click" if dur <= 0.03 and hi - lo > 4000 else
                 "tone" if hi < 1.26 * max(lo, 1.0) else "burst")
@@ -314,17 +347,20 @@ def write(src: Path, out: Path, *, boxes=(), method: str = "auto", strength: str
     parsed = [parse_box(b) if isinstance(b, str) else b for b in boxes]
     if not parsed and not find_only:
         raise ValueError("Give at least one --box, or --find to list candidates")
-    x = decode(src.resolve(), sr=SR).astype(np.float64)
-    if np.array_equal(x[:, 0], x[:, 1]):
+    x, sr = decode_native(src.resolve())
+    x = x.astype(np.float64)
+    channels = x.shape[1]
+    if channels == 2 and np.array_equal(x[:, 0], x[:, 1]):
         x = x[:, :1]
-    dur = len(x) / SR
+    dur = len(x) / sr
     for b in parsed:
+        b["hi_hz"] = min(b["hi_hz"], sr / 2)
         if b["to_s"] > dur:
             raise ValueError(f"Box {b['from_s']:g}-{b['to_s']:g} s runs past the end ({dur:.2f} s)")
-    cands = find(x)
+    cands = find(x, sr=sr)
     out.parent.mkdir(parents=True, exist_ok=True)
     if find_only:
-        info = {"format": "audio-inpaint/1", "source": src.name, "candidates": cands}
+        info = {"format": "audio-inpaint/1", "source": src.name, "rate_hz": sr, "candidates": cands}
         md = ["# Inpaint: candidate boxes", "", (f"{src.name}: {len(cands)} region(s) stand 12 dB or more over their "
                                                  "surroundings. Drum hits and note starts qualify too: look before "
                                                  "repairing."), "",
@@ -342,13 +378,13 @@ def write(src: Path, out: Path, *, boxes=(), method: str = "auto", strength: str
     done = []
     for b in parsed:
         before = y.copy()
-        y, used = repair(y, b, method, strength)
-        lo, hi = int(b["from_s"] * SR), int(b["to_s"] * SR)
+        y, used = repair(y, b, method, strength, sr)
+        lo, hi = int(b["from_s"] * sr), int(b["to_s"] * sr)
         rem = before[lo:hi] - y[lo:hi]
         lvl = 10 * math.log10(float(np.sum(rem ** 2)) / (float(np.sum(before[lo:hi] ** 2)) + 1e-20) + 1e-20)
         done.append({**{k: round(v, 3) for k, v in b.items()}, "method": used, "removed_db": round(lvl, 1)})
-    p = proof.measure(x.astype(np.float32), y.astype(np.float32))
-    info = {"format": "audio-inpaint/1", "source": src.name, "boxes": done, "proof": p, "candidates": cands}
+    p = proof.measure(x.astype(np.float32), y.astype(np.float32), sr=sr)
+    info = {"format": "audio-inpaint/1", "source": src.name, "rate_hz": sr, "boxes": done, "proof": p, "candidates": cands}
     md = ["# Inpaint", "", f"{src.name}", "", "| Box | Method | Removed (dB against the box) |", "|---|---|---|",
           *[f"| {d['from_s']:g}-{d['to_s']:g} s, {d['lo_hz']:g}-{d['hi_hz']:g} Hz | {d['method']} | "
             f"{d['removed_db']:g} |" for d in done], "",
@@ -359,8 +395,8 @@ def write(src: Path, out: Path, *, boxes=(), method: str = "auto", strength: str
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage = Path(tmp) / "result"
         stage.mkdir()
-        sf.write(stage / "Repaired.wav", y.astype(np.float32), SR, subtype="FLOAT")
-        sf.write(stage / "Removed.wav", (x - y).astype(np.float32), SR, subtype="FLOAT")
+        for name, v in (("Repaired.wav", y), ("Removed.wav", x - y)):
+            save_wav(stage / name, np.repeat(v, channels // v.shape[1], 1), sr, like=src)
         write_json(stage / "inpaint.json", info)
         write_text(stage / "INPAINT.md", "\n".join(md) + "\n")
         publish_folder(stage, out)

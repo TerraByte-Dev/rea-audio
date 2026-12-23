@@ -28,10 +28,9 @@ from pathlib import Path
 
 import numpy as np
 import pyloudnorm as pyln
-import soundfile as sf
 from scipy import signal
 
-from .util import SR, decode, publish_folder, write_json, write_text
+from .util import SR, decode_native, publish_folder, resample, save_wav, write_json, write_text
 
 OCTAVES = (31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 MRSTFT = (512, 1024, 2048)
@@ -79,13 +78,17 @@ def loudness_range(x: np.ndarray, sr: int = SR) -> float | None:
     return round(float(np.percentile(v, 95) - np.percentile(v, 10)), 2)
 
 
+def integrated_lufs(x: np.ndarray, sr: int = SR) -> float | None:
+    try:
+        lufs = float(pyln.Meter(sr).integrated_loudness(x.astype(np.float64)))
+    except ValueError:
+        return None
+    return round(lufs, 2) if math.isfinite(lufs) else None
+
+
 def loudness(x: np.ndarray, sr: int = SR) -> dict:
     x64 = x.astype(np.float64)
-    try:
-        lufs = float(pyln.Meter(sr).integrated_loudness(x64))
-        lufs = round(lufs, 2) if math.isfinite(lufs) else None
-    except ValueError:
-        lufs = None
+    lufs = integrated_lufs(x64, sr)
     peak = float(np.max(np.abs(x64))) if len(x64) else 0.0
     rms = float(np.sqrt(np.mean(x64 ** 2))) if len(x64) else 0.0
     return {"integrated_lufs": lufs, "loudness_range_lu": loudness_range(x64, sr), "true_peak_dbtp": true_peak_db(x64, sr),
@@ -96,13 +99,16 @@ def loudness(x: np.ndarray, sr: int = SR) -> dict:
 
 
 def bands(x: np.ndarray, sr: int = SR) -> dict[str, float | None]:
-    """Mean power per octave band (dB), from a Welch spectrum of the mono sum."""
+    """Power per octave band (dBFS), from a Welch spectrum of the mono sum. None where the file holds nothing: above
+    its own bandwidth (16 kHz speech has no 16 kHz octave) or under -120 dBFS, below any converter's noise. A change
+    between two such floors is arithmetic, not sound."""
     m = x.mean(1) if x.ndim == 2 else x
     f, p = signal.welch(m.astype(np.float64), sr, nperseg=min(len(m), 8192))
     out = {}
     for c in OCTAVES:
         sel = (f >= c / math.sqrt(2)) & (f < c * math.sqrt(2))
-        out[f"{c:g} Hz"] = _db(float(np.sum(p[sel]))) if sel.any() else None
+        v = _db(float(np.sum(p[sel])) * float(f[1] - f[0])) if sel.any() else None
+        out[f"{c:g} Hz"] = v if v is not None and v > -120 else None
     return out
 
 
@@ -136,16 +142,16 @@ def si_sdr(est: np.ndarray, ref: np.ndarray) -> float | None:
     return round(10 * math.log10(float(np.dot(t, t)) / err), 2) if err > 0 else 200.0
 
 
-def align(before: np.ndarray, after: np.ndarray) -> tuple[np.ndarray, int, slice]:
+def align(before: np.ndarray, after: np.ndarray, sr: int = SR) -> tuple[np.ndarray, int, slice]:
     """After on Before's clock: a processor may add latency (a lookahead, a linear-phase filter)."""
     from . import robust_diff
     m = before.mean(1) if before.ndim == 2 else before
     k = after.mean(1) if after.ndim == 2 else after
-    n = min(len(m), len(k), 30 * SR)
+    n = min(len(m), len(k), 30 * sr)
     lag = 0
-    if n >= SR:
+    if n >= sr:
         c = signal.correlate(k[:n], m[:n], mode="full", method="fft")
-        bound = min(SR // 2, n - 1)
+        bound = min(sr // 2, n - 1)
         mid = n - 1
         seg = c[mid - bound: mid + bound + 1]
         lag = int(np.argmax(np.abs(seg))) - bound
@@ -165,7 +171,7 @@ def measure(before: np.ndarray, after: np.ndarray, *, ref: np.ndarray | None = N
         raise ValueError("Both inputs must be finite audio.")
     if min(len(before), len(after)) < sr // 2:
         raise ValueError("Use at least half a second of audio in each input.")
-    aligned, lag, both = align(before, after)
+    aligned, lag, both = align(before, after, sr)
     removed = np.zeros(before.shape, np.float64)          # only where both files have audio
     removed[both] = before[both].astype(np.float64) - aligned[both]
     lb, la = loudness(before, sr), loudness(aligned, sr)
@@ -187,7 +193,7 @@ def measure(before: np.ndarray, after: np.ndarray, *, ref: np.ndarray | None = N
                                    for k in bb},
                       "mrstft_distance": mrstft(before, aligned)},
            "removed": {"relative_db": _db(er / eb), "bands_db": br,
-                       "loudest_moments": robust_diff.events(removed.astype(np.float32), top=5)}}
+                       "loudest_moments": robust_diff.events(removed.astype(np.float32), top=5, sr=sr)}}
     if ref is not None:
         sb, sa = si_sdr(before, ref), si_sdr(aligned, ref)
         out["reference"] = {"si_sdr_before_db": sb, "si_sdr_after_db": sa,
@@ -224,24 +230,31 @@ def write(before: Path, after: Path, out: Path, *, ref: Path | None = None, at=N
     for p in (before, after, *([ref] if ref else [])):
         if not p.is_file():
             raise ValueError(f"Provide a local audio file: {p}")
-    x, y = decode(before.resolve()), decode(after.resolve())
-    r = decode(ref.resolve()) if ref else None
-    info = measure(x, y, ref=r)
+    x, sr = decode_native(before.resolve())
+    (y, sr_after), (r, sr_ref) = decode_native(after.resolve()), decode_native(ref.resolve()) if ref else (None, sr)
+    ch = max(x.shape[1], y.shape[1])
+    x, y = (np.repeat(v, ch // v.shape[1], 1) for v in (x, y))
+    y = resample(y, sr_after, sr)
+    r = resample(r, sr_ref, sr) if ref else None
+    info = measure(x, y, ref=r, sr=sr)
+    if sr_after != sr:
+        info["flags"].append(f"After is {sr_after} Hz, Before is {sr} Hz: After was converted for the comparison, so "
+                             "a small residual at the very top is the conversion.")
     info.update(before_file=before.name, after_file=after.name, reference_file=ref.name if ref else None)
-    aligned, _, both = align(x, y)
+    aligned, _, both = align(x, y, sr)
     removed = np.zeros(x.shape, np.float32)
     removed[both] = x[both] - aligned[both]
     from . import difference
     pinfo = {"changes": info["removed"]["loudest_moments"], "time_map": {"global_offset_samples": info["latency_samples"]},
              "warnings": info["flags"]}
-    player = difference._robust_preview((x, aligned, removed), pinfo, at)
+    player = difference._robust_preview((x, aligned, removed), pinfo, at, sr)
     player = player.replace("Robust estimate: B is shown on A\\'s clock; A − B plays what is only in A.",
                             "Proof: B is After on Before\\'s clock; A − B plays what the change removed.")
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage = Path(tmp) / "result"
         stage.mkdir()
-        sf.write(stage / "Removed.wav", removed, SR, subtype="FLOAT")
+        save_wav(stage / "Removed.wav", removed, sr, like=before)
         write_text(stage / "Listen.html", player)
         write_json(stage / "proof.json", info)
         write_text(stage / "PROOF.md", summary(info))

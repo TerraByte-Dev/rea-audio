@@ -34,11 +34,10 @@ from pathlib import Path
 
 import librosa
 import numpy as np
-import soundfile as sf
 from numba import njit
 from scipy import ndimage, signal
 
-from .util import SR, decode, publish_folder, write_json, write_text
+from .util import SR, decode_native, publish_folder, resample, save_wav, write_json, write_text
 
 HOP = 256                    # feature hop: 5.8 ms
 NFFT = 2048
@@ -321,43 +320,46 @@ def _pv_phases(mag, ph0, ph1, reset):
 
 
 def _frames_at(x: np.ndarray, pos: np.ndarray, win: np.ndarray) -> np.ndarray:
-    pad = PV_N + PV_H
+    size = len(win)
+    pad = size + size // 4
     xp = np.pad(x, (pad, pad))
-    starts = np.clip(np.round(pos).astype(np.int64) - PV_N // 2 + pad, 0, len(xp) - PV_N)
-    return np.fft.rfft(xp[starts[:, None] + np.arange(PV_N)[None, :]] * win[None, :], axis=1)
+    starts = np.clip(np.round(pos).astype(np.int64) - size // 2 + pad, 0, len(xp) - size)
+    return np.fft.rfft(xp[starts[:, None] + np.arange(size)[None, :]] * win[None, :], axis=1)
 
 
-def warp(take: np.ndarray, sample_map: np.ndarray, onsets: np.ndarray | None = None) -> np.ndarray:
+def warp(take: np.ndarray, sample_map: np.ndarray, onsets: np.ndarray | None = None, sr: int = SR) -> np.ndarray:
     """The take on the reference clock: output sample t plays the take at sample_map[t], pitch unchanged."""
     chans = take if take.ndim == 2 else take[:, None]
     n_out = len(sample_map)
-    win = signal.get_window("hann", PV_N)
-    centers = np.arange(0, n_out + PV_H, PV_H)
+    k = max(1, round(sr / 46050))                     # the same frame in seconds at 88.2/96 kHz
+    size, hop = PV_N * k, PV_H * k
+    win = signal.get_window("hann", size)
+    centers = np.arange(0, n_out + hop, hop)
     pos = np.interp(centers, np.arange(n_out), sample_map)
     inside = (pos >= 0) & (pos <= len(chans) - 1)
     # a frame whose read step equals the hop is a pure shift: keep the take's own phase there
-    step = np.diff(pos, prepend=pos[0] - PV_H)
+    step = np.diff(pos, prepend=pos[0] - hop)
     reset = np.zeros(len(pos), np.bool_)
     if onsets is not None and len(onsets):
         near = np.searchsorted(onsets, pos)
         lo = onsets[np.clip(near - 1, 0, len(onsets) - 1)]
         hi = onsets[np.clip(near, 0, len(onsets) - 1)]
-        reset = (np.minimum(np.abs(pos - lo), np.abs(pos - hi)) < PV_H / 2)
-    reset |= np.abs(step - PV_H) < 0.5
-    out = np.zeros((n_out + PV_N, chans.shape[1]))
-    norm = np.zeros(n_out + PV_N)
+        reset = (np.minimum(np.abs(pos - lo), np.abs(pos - hi)) < hop / 2)
+    reset |= np.abs(step - hop) < 0.5
+    out = np.zeros((n_out + size, chans.shape[1]))
+    norm = np.zeros(n_out + size)
     mono = chans.mean(1)
     x0 = _frames_at(mono, pos, win)
-    x1 = _frames_at(mono, pos + PV_H, win)
+    x1 = _frames_at(mono, pos + hop, win)
     ph = _pv_phases(np.abs(x0), np.angle(x0), np.angle(x1), reset)
     # one set of phases (from the mid) drives every channel: the stereo image holds
     rot = ph - np.angle(x0)
     for c in range(chans.shape[1]):
         xc = _frames_at(chans[:, c], pos, win) * np.exp(1j * rot)
-        frames = np.fft.irfft(xc, PV_N, axis=1) * win[None, :]
+        frames = np.fft.irfft(xc, size, axis=1) * win[None, :]
         frames[~inside] = 0.0
-        for f, s in enumerate(centers - PV_N // 2):
-            a, b = max(0, s), min(len(out), s + PV_N)
+        for f, s in enumerate(centers - size // 2):
+            a, b = max(0, s), min(len(out), s + size)
             if b > a:
                 out[a:b, c] += frames[f, a - s:b - s]
                 if c == 0:
@@ -367,6 +369,13 @@ def warp(take: np.ndarray, sample_map: np.ndarray, onsets: np.ndarray | None = N
 
 
 # ------------------------------------------------------------------------------------------------ align
+def onto(a: dict, take: np.ndarray, sr: int) -> np.ndarray:
+    """The take, at its own sample rate, on the reference's clock (a: align()'s map, made at SR)."""
+    n = round(len(a["map"]) * sr / SR)
+    at = a["map"] if sr == SR else np.interp(np.arange(n) * SR / sr, np.arange(len(a["map"])), a["map"]) * sr / SR
+    return warp(take, at, a["onsets_take"] * sr / SR, sr)
+
+
 def align(ref: np.ndarray, take: np.ndarray) -> dict:
     """Time map from the reference's clock to the take's (samples), and how it bends."""
     fa, fb = features(ref), features(take)
@@ -408,7 +417,8 @@ def write(ref: Path, takes: list[Path], out: Path):
             raise ValueError(f"Provide a local audio file: {p}")
     if not takes:
         raise ValueError("Give a reference and at least one take")
-    x = decode(ref.resolve(), sr=SR).astype(np.float64)
+    x, sr_ref = decode_native(ref.resolve())
+    x = resample(x, sr_ref, SR).astype(np.float64)              # timing is read at 44.1 kHz...
     names = _names(takes)
     info = {"format": "audio-align/1", "reference": ref.name, "takes": []}
     md = ["# Align", "", (f"Reference: {ref.name}. Each take is written on the reference's clock as "
@@ -418,12 +428,12 @@ def write(ref: Path, takes: list[Path], out: Path):
         stage = Path(tmp) / "result"
         stage.mkdir()
         for p, name in zip(takes, names):
-            y = decode(p.resolve(), sr=SR).astype(np.float64)
-            a = align(x, y)
-            w = warp(y, a["map"], a["onsets_take"])
-            sf.write(stage / f"Aligned-{name}.wav", w.astype(np.float32), SR, subtype="FLOAT")
+            y, sr = decode_native(p.resolve())
+            a = align(x, resample(y, sr, SR).astype(np.float64))
+            w = onto(a, y.astype(np.float64), sr)               # ...and applied to the take as recorded
+            save_wav(stage / f"Aligned-{name}.wav", w, sr, like=ref)
             every = SR // MAP_RATE
-            info["takes"].append({"take": p.name, "file": f"Aligned-{name}.wav", "offset_s": a["offset_s"],
+            info["takes"].append({"take": p.name, "file": f"Aligned-{name}.wav", "rate_hz": sr, "offset_s": a["offset_s"],
                                   "tempo_ratio": a["tempo_ratio"], "stretched_s": a["stretched_s"],
                                   "map_rate_hz": MAP_RATE,
                                   "map_s": [round(float(v) / SR, 4) for v in a["map"][::every]]})

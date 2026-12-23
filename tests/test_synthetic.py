@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 import synth
-from conftest import needs_ffmpeg
+from conftest import needs_basic_pitch, needs_ffmpeg
 from rea_audio import config, mix, pipeline, probe
 from rea_audio.util import ASR, SR, decode, r, write_json, write_wav
 
@@ -62,7 +62,7 @@ def finalized():
         shutil.rmtree(d, ignore_errors=True)
 
 
-pytestmark = needs_ffmpeg
+pytestmark = [needs_ffmpeg, needs_basic_pitch]
 
 
 def test_writes_track_json(finalized):
