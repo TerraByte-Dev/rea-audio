@@ -39,11 +39,13 @@ A dense mix or a held drone has no free decays. The report then says so and give
 aligned first.
 
 - **Estimating the IR:**
-  - Long material (24 s or more) uses Welch cross-spectra over 6 s windows.
+  - Long material (24 s or more) uses Welch cross-spectra over 6 s windows. Those windows read late echoes low by a
+    known amount, which is put back.
   - A sweep (`--make-sweep`: exponential, 20 Hz-20 kHz, 8 s, -6 dBFS) uses one regularized deconvolution over the
     whole file.
-- **Trimming:** the IR is cut where it meets its own noise floor, and that floor's power is subtracted (Lundeby
-  style). A tail that is still falling at its end, such as a clean synthetic IR, is kept whole.
+- **Trimming:** the IR is cut where it meets its own noise floor. A tail that is still falling at its end, such as a
+  clean synthetic IR, is kept whole. For the timings only, the floor's power is also subtracted and the energy past
+  the cut is added back (Lundeby, ISO 3382-1). `IR.wav` keeps its samples as they are.
 
 From the IR, the report gives:
 
@@ -52,6 +54,9 @@ From the IR, the report gives:
 - DRR: the direct sound (2.5 ms after the peak) against the rest;
 - C50 and C80;
 - pre-delay;
+- `clear_of_noise_db`: how far the decay stands above the noise in the impulse response. An octave is timed only where
+  25 dB or more stand clear (from -5 to -15 dB at 25, to -25 dB at 35 or more). With less, the time read would be the
+  noise's, so the report gives none and says why;
 - `fit_db`: how much of the recording the dry take through this IR explains. -15 dB or lower is a good fit.
 
 `IR.wav` is normalized to a -1 dBFS peak. The gain taken off is in `room.json`.
@@ -68,26 +73,44 @@ The tone's level, its octave spectrum and any mains hum are reported.
 
 ## Measured
 
-Tested on 30 simulated shoebox rooms (pyroomacoustics, image source method), with true RT60 from 0.24 to 2.47 s
+Tested on 30 simulated shoebox rooms (pyroomacoustics, image source method), with true RT60 from 0.26 to 2.59 s
 and the source and mic placed at random. The source was 60 s of sung-like phrases with pauses. The truth is the
 same measurement on the room's own simulated IR.
 
 | Mode | RT60 error, median | 90th percentile | Worst | DRR error |
 |---|---|---|---|---|
 | Sweep | 0% | 0% | 0% | ≤ 0.1 dB |
-| Dry take | 2% | 5% | 7% | ≤ 0.1 dB |
-| Blind | 9% | 21% | 41% | not estimated |
+| Dry take | 0% | 2% | 3% | ≤ 0.1 dB |
+| Blind | 10% | 18% | 28% | not estimated |
 
-In the dry-take mode, the dry take through the exported IR explained the recording to -34 dB (median), -28 dB at
-worst. The blind readings rated 7 rooms high confidence, 20 medium and 3 low.
+In the dry-take mode, the dry take through the exported IR.wav explained the recording to -25 dB (median), -16 dB at
+worst. The blind readings rated 6 rooms high confidence, 20 medium and 4 low. The simulator is not repeatable to the
+digit: blind's worst room moved between 21% and 41% over several runs.
 
 The research targets were within 10% with a reference and within 20% blind. The reference modes meet theirs. The
 blind median does too, but 1 room in 10 misses by more than 20%: treat a single blind number as a guide, and
 measure with a sweep when it matters.
 
+### In real rooms
+
+Speech played from a loudspeaker and recorded by two mics in each of 4 real rooms ([VOiCES](https://arxiv.org/abs/1804.05053), CC BY 4.0). The dry take is
+the recording that was played. We have no survey of these rooms, so the test is agreement: between mics, between
+different minutes of speech, and with the short impulse the corpus recorded in each room.
+
+| Room | Dry take, close mic / far mic | Blind, close / far | The room's recorded impulse |
+|---|---|---|---|
+| 1 | 0.54 / 0.66 s | 0.63 / 0.73 s | 0.50 / 0.59 s |
+| 2 | 0.45 / 0.46 s | 0.54 / 0.61 s | 0.41 / 0.40 s |
+| 3 | 1.56 / 1.58 s | 1.55 / 1.84 s | too noisy to read |
+| 4 | 0.56 / 0.61 s | 0.56 / 0.69 s | 0.40 s / too noisy |
+
+Each figure is the median of three separate minutes. One minute with a dry take lands within 17% of its room's median
+at worst. Of 96 single 15 s clips, 86 landed within 20%, 8 were refused as too noisy and 2 were further off. Blind
+readings run high in real rooms: 15% over the dry take in the middle, 34% at worst.
+
 On a dense 10 s mix, blind mode found no usable decays and said so.
 
-To reproduce: `uv run --python 3.11 --with pyroomacoustics python scripts/room_eval.py --rooms 30`.
+To reproduce: `uv run --python 3.11 --with pyroomacoustics --with pytest python scripts/room_eval.py --rooms 30`.
 
 ## Words
 

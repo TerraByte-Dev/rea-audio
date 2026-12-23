@@ -238,3 +238,16 @@ def test_errors_say_what_to_do(tmp_path):
     with pytest.raises(ValueError, match="silent"):
         session.write(tmp_path / "e", tmp_path / "o")
     assert not (tmp_path / "o").exists()
+
+
+def test_a_voice_with_hard_consonants_is_not_called_drums():
+    sr = 22050
+    rng = np.random.default_rng(4)
+    t = np.arange(int(0.22 * sr)) / sr
+    hits = [np.exp(-t / 0.02) * rng.standard_normal(len(t)) for _ in range(40)]
+    drums = np.concatenate([np.r_[h, np.zeros(int(0.15 * sr))] for h in hits])
+    vowels = [np.hanning(len(t)) * sum(np.sin(2 * np.pi * f * k * t) / k for k in range(1, 12))
+              for f in rng.uniform(100, 180, 40)]
+    voice = np.concatenate([np.r_[h[: sr // 20], 0.08 * v, np.zeros(int(0.15 * sr))] for h, v in zip(hits, vowels, strict=True)])
+    assert session.role_from_sound(drums / 5) == "drums"
+    assert session.role_from_sound(voice / 5) != "drums"

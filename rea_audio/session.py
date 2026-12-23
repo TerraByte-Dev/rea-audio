@@ -135,9 +135,26 @@ def role_from_sound(y: np.ndarray, sr: int = 22050) -> str | None:
         return "kick"
     if low + lowmid > 0.9 and low > 0.5 and hit < 0.45 and centre < 200:
         return "bass"
-    if hit > 0.45 and (attack > 4.5 or high > 0.5):
+    if hit > 0.45 and (attack > 4.5 or high > 0.5) and _sung(z, sr) < 0.1:
         return "drums"
     return None
+
+
+def _sung(z: np.ndarray, sr: int, n: int = 1102, hop: int = 256) -> float:
+    """The share of the sound that holds a pitch between 65 and 400 Hz for longer than 120 ms. Consonants look like drum
+    hits; vowels do not."""
+    k = (len(z) - n) // hop + 1
+    f = np.lib.stride_tricks.sliding_window_view(z, n)[::hop][:k]
+    f = f - f.mean(1, keepdims=True)
+    power = (f ** 2).mean(1)
+    win = np.hanning(n)
+    ac = np.fft.irfft(np.abs(np.fft.rfft(f * win, 4096)) ** 2)
+    own = np.fft.irfft(np.abs(np.fft.rfft(win, 4096)) ** 2)
+    lags = slice(sr // 400, sr // 65)
+    peak = (ac[:, lags] / (own[lags] / own[0]) / (ac[:, :1] + 1e-20)).max(1)
+    live = power > power.max() * 10 ** -2.5
+    runs = qc._runs((peak > 0.5) & live, int(0.12 * sr / hop) + 1)
+    return float((runs[:, 1] - runs[:, 0]).sum() / max(1, live.sum())) if len(runs) else 0.0
 
 
 # ------------------------------------------------------------------------------------------------ one track
@@ -776,7 +793,7 @@ def markdown(s: dict, tracks: list[dict]) -> str:
         what = t["role"] + (" (a guess from the sound)" if t["role_from"] == "sound" else "") if t["role"] != "other" else "?"
         lu = lv.get("integrated_lufs")
         L.append(f"| {t['name']} | {what} | {_dbs(t['fader'])} | {_pan(t['pan'])} | {'' if lu is None else f'{lu:.1f}'} | "
-                 f"{t['peak_dbfs']:.1f} | {', '.join(mark)} |")
+                 f"{'' if t['peak_dbfs'] < -150 else format(t['peak_dbfs'], '.1f')} | {', '.join(mark)} |")
     L += ["", ("Session.RPP opens in REAPER. Session.dawproject opens in Bitwig Studio, Studio One 6.5 and Cubase 14 or later; "
           "that format has no polarity button, so a track to flip says so in its name.")]
     return "\n".join(L) + "\n"

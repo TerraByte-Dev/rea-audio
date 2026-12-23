@@ -1,5 +1,37 @@
 # Reconstruction listening tests
 
+## Engineer commands on real recordings
+
+On 2026-12-22 and 23 the engineer commands were run on real recordings: three CC0 multitracks by danja (27 tracks),
+speech from [VOiCES](https://arxiv.org/abs/1804.05053) (CC BY 4.0: 40 voices played in 4 real rooms), and librosa's
+example recordings (trumpet, orchestra, drums and others). None of the audio is in this repository. The rules in `qc`
+and `session` were tuned on these same files, so expect somewhat less on yours.
+
+| Command | Test | Result |
+|---|---|---|
+| [`qc`](../skills/rea-audio/references/qc.md) | Faults planted in 64 files | Dropouts 89%, clicks 54 to 62%, clipping in 52 of 64 files, hum 30 dB down in 39 of 64, a flipped side in 64 of 64. No click or dropout invented |
+| | The same 64 files untouched | 6 report clicks |
+| [`declip`](../skills/rea-audio/references/declip.md) | 12 recordings, 0.1 to 5% of samples clipped | Lost samples 5 to 6 dB closer to the truth in the middle, 20 to 30 dB on a trumpet, 0 to 1 dB on snares and noise. `ffmpeg adeclip`: 1.7 dB |
+| [`session`](../skills/rea-audio/references/session.md) | Faders read from rough mixes of the 3 multitracks | Exact from a plain rough. 0.3 to 0.7 dB off (median) under a master EQ and limiter. 0.5 to 1.1 dB, worst 4.1, with effects on every track |
+| | Mics on one source | None of 7,092 unrelated pairs matched. Half the 15 s clips matched in the driest room, none in the most reverberant |
+| [`dialogue`](../skills/rea-audio/references/dialogue.md) | 64 clips in 4 rooms, against the dry voice | Intelligibility (ESTOI) 0.420 to 0.460: better in 51, worse in 5 |
+| [`room`](../skills/rea-audio/references/room.md) | 96 clips of 15 s with a dry take | 86 within 20% of the room's median, 2 further off, 8 refused as too noisy |
+| [`model`](../skills/rea-audio/references/model.md) | A solo trumpet | Pitch 0.6 cents off (median), 93% of the gap from a sawtooth to a copy closed |
+
+Running them on real files also found faults the synthetic tests had missed, all fixed in the same release:
+
+- `inpaint`, `align`, `comp`, `diff`, `proof`, `room` and `fxmatch` turned 48 and 96 kHz files into 44.1 kHz, and most
+  dropped the timecode. A session file's format now comes back out.
+- The listening page in `dialogue` played a mono take an octave up.
+- `room --dry` timed the noise when the recording was noisy, and could read 0.03 s in a half-second room.
+- `inpaint --find` took over 5 minutes on a 3:14 song and now takes 5 seconds. `master` went from about 100 seconds
+  to 32.
+
+Not tested: opening `Session.RPP` in REAPER, or the DAWproject in any DAW. The first follows files REAPER has saved, the
+second validates against the published schema.
+
+To reproduce on your own recordings: `python scripts/eval_qc.py FILES`, `python scripts/eval_declip.py FILES`.
+
 ## When the background is not the same render: real songs
 
 On 2026-12-17 `scripts/background_change_real.py` used the separated stems of four commercial songs from earlier

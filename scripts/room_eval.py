@@ -7,7 +7,7 @@ recording, from the dry take, from a sweep) and the DRR two ways.
 
 Needs pyroomacoustics (MIT), which rea-audio itself does not depend on:
 
-    uv run --python 3.11 --with pyroomacoustics python scripts/room_eval.py --rooms 30
+    uv run --python 3.11 --with pyroomacoustics --with pytest python scripts/room_eval.py --rooms 30
 """
 
 from __future__ import annotations
@@ -24,7 +24,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 from test_room import speech
 
 from rea_audio import room
-from rea_audio.fxmatch import _conv
 from rea_audio.util import SR
 
 
@@ -66,7 +65,7 @@ def main() -> None:
         d = room.ir_metrics(hd)
         err["dry"].append(d["rt60_s"] / true["rt60_s"] - 1)
         drr["dry"].append(d["drr_db"] - true["drr_db"])
-        fits.append(10 * np.log10(np.sum((y - _conv(x, hd, pre)) ** 2) / np.sum(y ** 2)))
+        fits.append(10 * np.log10(np.sum((y - room.through(x, hd, pre)) ** 2) / np.sum(y ** 2)))
         s = room.make_sweep()
         ys = signal.fftconvolve(s, h)[: len(s)] + 1e-4 * noise.standard_normal(len(s))
         sw = room.ir_metrics(room.estimate_ir(s, ys)[0])

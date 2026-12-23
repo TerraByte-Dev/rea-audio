@@ -52,7 +52,10 @@ its audio inside, so use it if yours can't find the files.
   reverberant, so far mics on short takes are often not listed. The delays it reports stay within 0.2 ms per room.
 - **Delay.** A bass and a saturated copy 1.41 ms later: read as 1.41 ms.
 - **Tempo.** 140 and 140 BPM on two sessions documented at 140. None invented for speech or free time.
-- **Roles by sound.** On 27 unnamed electronic tracks: PLACEHOLDER
+- **Roles by sound.** On 27 tracks named only by number: all 3 kicks, all 4 basses and 7 of the 10 other drum tracks
+  labelled right, 2 of those 10 left as `?`, and no melodic track mislabelled. A track of "random thuds" was called a
+  kick. Of 40 speech recordings, 39 stayed `?` and one with heavy rumble was called bass. The rules were set on these
+  same recordings, so expect less on yours.
 
 The DAWproject file validates against Bitwig's published schema. The REAPER project follows files REAPER has saved.
 Neither is a substitute for opening it: check the first one you make in your DAW.
