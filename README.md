@@ -255,4 +255,6 @@ Agents can read the [overview and topic files](docs/audiomd.md), inspect only th
 
 Keep generated reports private if they embed recordings. Use audio and voices you have permission to use. [Apache 2.0](LICENSE) covers the code. Optional models have their own terms. [Credits](NOTICE)
 
+Took a song apart? [Come show me in the Discord](https://discord.gg/MXBYHMpWk8).
+
 Inspired by [REA](https://github.com/morluto/rea) and [rea-video](https://github.com/JuneYaooo/rea-video).
