@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import needs_soundfont
 
 from rea_audio import config
 from rea_audio.remake import lmms, midi
@@ -276,6 +277,7 @@ def test_plan_names_sounds_and_alternatives(fake):
     assert plan["melody"]["sound"]["how"] == "synth" and plan["melody"]["ducks"][0]["depth_db"] == 9.0
 
 
+@needs_soundfont
 def test_fake_project_xml(fake):
     track, out = fake
     sounds = {"02-reverse-bass": {"how": "synth", "gain": 1.0}}
