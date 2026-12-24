@@ -115,7 +115,7 @@ class Grid:
         for a in range(0, self.n, self.bar_steps):
             out.append(a)
             if self.bar_steps >= 3 * BEAT:
-                out.append(a + 2 * BEAT)
+                out.append(a + self.bar_steps // 2)
         return [h for h in out if h < self.n]
 
 
@@ -190,22 +190,23 @@ def left_hand(track: dict, g: Grid, mel: list[tuple[int, int, int]]) -> list[tup
     lh = []                                                   # [start, pitch, end, is_bass]
     last_strike, last_bass = -99, None
     for k, h0 in enumerate(halfbars):
-        h1 = halfbars[k + 1] if k + 1 < len(halfbars) else min(h0 + 2 * BEAT, g.n - 1)
+        h1 = halfbars[k + 1] if k + 1 < len(halfbars) else g.n - 1
         en = next((e for a, b, e in secs if a <= h0 < b), "low")
         for off in range(0, h1 - h0, BEAT):
             i = h0 + off
             if ch[i] is None:
                 continue
             bass_pc, pcs, fifth = ch[i]
-            if not (bass_pc != last_bass or en == "high" or (off == 0 and (en == "mid" or i - last_strike >= 4 * BEAT))):
+            if not (bass_pc != last_bass or en == "high" or (off == 0 and (en == "mid" or i - last_strike >= g.bar_steps))):
                 continue
             b = 40 + (bass_pc - 40) % 12                      # E2..D#3
+            safe_fifth = fifth == 7 and (bass_pc + 7) % 12 in pcs
             if en == "high" and off == 0:
                 notes = [b, b + 12]
             elif en == "high":
-                notes = [b + 7, b + 12] if fifth == 7 else [b + 12]
+                notes = [b + 7, b + 12] if safe_fifth else [b + 12]
             else:
-                notes = [b, b + fifth] if fifth == 7 else [b, b + 12]
+                notes = [b, b + fifth] if safe_fifth else [b, b + 12]
             m = mel_at[i]
             for p in notes:
                 if m is not None and (p >= m - 3 or (m - p) % 12 in (1, 11)):
@@ -218,7 +219,7 @@ def left_hand(track: dict, g: Grid, mel: list[tuple[int, int, int]]) -> list[tup
     nxt = dict(zip(starts, starts[1:] + [end]))
     bnxt = dict(zip(bstarts, bstarts[1:] + [end]))
     for x in lh:
-        x[2] = max(x[0] + 1, min(bnxt[x[0]] if x[3] else nxt[x[0]], x[0] + 4 * BEAT))
+        x[2] = max(x[0] + 1, min(bnxt[x[0]] if x[3] else nxt[x[0]], x[0] + g.bar_steps))
         for i in range(x[0] + 1, x[2]):                       # let go before a tune note it would rub
             if mel_at[i] is not None and (mel_at[i] - x[1]) in CLASH:
                 x[2] = i

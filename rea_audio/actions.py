@@ -266,9 +266,11 @@ def register(sub):
     p.add_argument("-o", "--out", type=Path, required=True, help="fresh destination")
     p.set_defaults(fn=_action)
 
-    p = sub.add_parser("arrange", help="turn a mono MIDI melody or song breakdown into two piano arrangements")
+    p = sub.add_parser("arrange", help="preserve a MIDI performance or reduce a melody or breakdown for piano")
     p.add_argument("src", type=Path, help="melody MIDI or folder containing track.json")
     p.add_argument("--track", type=int, help="zero-based MIDI track number")
+    p.add_argument("--style", choices=("auto","source","held","answer","both"), default="auto", help="preserve original MIDI or choose a piano accompaniment")
+    p.add_argument("--top-line", action="store_true", help="select highest mean track if unspecified, keep highest new attack per onset and trim overlaps")
     p.add_argument("--backing", action="store_true", help="estimate chords from other pitched MIDI tracks")
     p.add_argument("--range", dest="bounds", type=int, nargs=2, metavar=("LOW", "HIGH"),
                    help="inclusive MIDI limits, e.g. 36 84 for C2 to C6")

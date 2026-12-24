@@ -3,130 +3,120 @@
 from __future__ import annotations
 
 import math
-from pathlib import Path
 import re
 import subprocess
 import tempfile
+from bisect import bisect_right
+from pathlib import Path
 
 import mido
 
 from . import config
+from .arrange_input import AmbiguousMelody, Q, Timeline, read_midi
+from .remake.midi import QUALITY_IVS
 from .util import publish_folder, read_json, write_json
 
-Q = 480
-BAR = 4 * Q
 NAMES = "C C# D Eb E F F# G Ab A Bb B".split()
 TONES = {
+    **QUALITY_IVS,
     "": (0, 4, 7),
     "m": (0, 3, 7),
-    "dim": (0, 3, 6),
-    "7": (0, 4, 7, 10),
-    "maj7": (0, 4, 7, 11),
     "m7": (0, 3, 7, 10),
-    "sus4": (0, 5, 7),
+    "6": (0, 4, 7, 9),
+    "m6": (0, 3, 7, 9),
+    "m7b5": (0, 3, 6, 10),
+    "m9": (0, 3, 7, 10, 14),
+    "add9": (0, 4, 7, 14),
+    "5": (0, 7),
+    "mMaj7": (0, 3, 7, 11),
+    "madd9": (0, 3, 7, 14),
+}
+ALIASES = {
+    "M7": "maj7",
+    "Δ7": "maj7",
+    "ø7": "m7b5",
+    "°7": "dim7",
+    "°": "dim",
+    "+": "aug",
+    "sus": "sus4",
+    "-": "m",
+    "-7": "m7",
+    "M": "maj",
 }
 
 
 def chord(symbol):
-    symbol = symbol.split("/")[0]
-    match = re.fullmatch(r"([A-G])([#b]?)(m7|maj7|m|7|dim|sus4)?", symbol)
+    symbol = symbol.replace("♭", "b").replace("♯", "#")
+    match = re.fullmatch(r"([A-G])([#b]?)([^/]*)(?:/[A-G][#b]?)?", symbol)
     if not match:
-        raise ValueError(
-            f"Unknown chord {symbol!r}. Try C, F#m, Bbmaj7, G7, Dm7, Bdim or Asus4."
-        )
+        raise ValueError(f"Invalid chord or bass in {symbol!r}. Try C/E.")
     name, accidental, quality = match.groups()
+    quality = ALIASES.get(quality, quality)
+    if quality not in TONES:
+        raise ValueError(f"Unknown chord {symbol!r}. Try C, F#m, Bbmaj7, G7 or Dm7/G.")
     root = (NAMES.index(name) + {"#": 1, "b": -1, "": 0}[accidental]) % 12
-    return tuple((root + step) % 12 for step in TONES[quality or ""])
+    return tuple((root + step) % 12 for step in TONES[quality])
 
 
-def backing_chords(notes):
-    """Read sustained triads from pitched accompaniment at half-bar resolution."""
+def backing_chords(notes, boundaries):
+    """Estimate harmony on windows that never cross a measure boundary."""
     windows = {}
+    edges = []
+    for a, b in zip(boundaries, boundaries[1:]):
+        edges.append(a)
+        if b - a >= 3 * Q:
+            edges.append((a + b) // 2)
+    edges.append(boundaries[-1])
     for s, p, e, _ in notes:
-        for j in range(s // (2 * Q), min(1024, (e - 1) // (2 * Q) + 1)):
-            start = j * 2 * Q
-            weights = windows.setdefault(start, {})
-            weights[p] = weights.get(p, 0) + min(e, start + 2 * Q) - max(s, start)
+        j = bisect_right(edges, s) - 1
+        while j + 1 < len(edges) and edges[j] < e:
+            start, stop = edges[j : j + 2]
+            weights = windows.setdefault((start, stop), {})
+            weights[p] = weights.get(p, 0) + min(e, stop) - max(s, start)
+            j += 1
     evidence = {}
-    for t, weights in windows.items():
-        stable = [p for p, duration in weights.items() if duration >= Q]
+    for (t, stop), weights in windows.items():
+        stable = [p for p, duration in weights.items() if duration >= min(Q, stop - t)]
         if len(set(p % 12 for p in stable)) < 3:
             continue
         pcs = {p % 12 for p in stable}
         bass = min(stable) % 12
-        candidates = [n + q for n in NAMES for q in TONES if set(chord(n + q)) == pcs]
+        candidates = [
+            n + q
+            for n in NAMES
+            for q in (
+                "",
+                "m",
+                "7",
+                "m7",
+                "maj7",
+                "dim",
+                "sus4",
+                "sus2",
+                "aug",
+                "dim7",
+                "m7b5",
+                "6",
+                "m6",
+            )
+            if set(chord(n + q)) == pcs
+        ]
         if not candidates:
             continue
         name = min(candidates, key=lambda n: chord(n)[0] != bass)
         if chord(name)[0] != bass:
             name += "/" + NAMES[bass]
-        evidence[t] = (t + 2 * Q, name)
+        evidence[t] = (stop, name)
     return evidence
 
 
-def midi_line(src, track, backing=False):
-    try:
-        mid = mido.MidiFile(src)
-    except (EOFError, IndexError, KeyError) as exc:
-        raise ValueError("Incomplete MIDI file.") from exc
-    if mid.type == 2 or mid.ticks_per_beat <= 0:
-        raise ValueError("Use beat-based type 0 or type 1 MIDI.")
-    tempos = set()
-    lines = {}
-    for idx, part in enumerate(mid.tracks):
-        active = {}
-        pos = 0
-        notes = []
-        for msg in part:
-            pos += msg.time
-            tick = round(pos * Q / mid.ticks_per_beat)
-            if msg.type == "set_tempo":
-                tempos.add(msg.tempo)
-            if msg.type == "time_signature" and (msg.numerator, msg.denominator) != (
-                4,
-                4,
-            ):
-                raise ValueError("This arranger currently uses 4/4.")
-            if (
-                msg.type not in ("note_on", "note_off")
-                or msg.channel == 9
-                or (not backing and track not in (None, idx))
-            ):
-                continue
-            key = msg.channel, msg.note
-            if msg.type == "note_on" and msg.velocity:
-                if key in active:
-                    raise ValueError("Release repeated notes before retriggering them.")
-                active[key] = tick, msg.velocity
-            elif key in active:
-                start, v = active.pop(key)
-                notes.append((start, msg.note, max(start + 1, tick), v))
-        if active:
-            raise ValueError("MIDI has unclosed notes.")
-        if notes:
-            lines[idx] = sorted(notes)
-    if len(tempos) > 1 or 0 in tempos:
-        raise ValueError("Export a constant-tempo MIDI melody.")
-    if backing and (track not in lines or len(lines) < 2):
-        raise ValueError("Use --backing with --track and at least two pitched tracks.")
-    if not backing and len(lines) != 1:
-        raise ValueError(
-            f"Select one pitched MIDI track with --track. Found {list(lines)} (zero-based)."
-        )
-    notes = lines.pop(track if track is not None else next(iter(lines)))
-    if any(a[2] > b[0] for a, b in zip(notes, notes[1:])):
-        raise ValueError(
-            "Use a monophonic melody. Remove chords and overlapping note tails."
-        )
-    return (
-        notes,
-        next(iter(tempos), 500000),
-        backing_chords(n for part in lines.values() for n in part),
-    )
+def midi_line(src, track, backing=False, top=False):
+    notes, clock, other = read_midi(src, track, backing, top)
+    return notes, clock, backing_chords(other, clock.boundaries)
 
 
 def analysis_line(src):
-    from .remake.keys import Grid, BEAT, melody
+    from .remake.keys import BEAT, Grid, melody
 
     doc = read_json(src / "track.json")
     if (
@@ -138,9 +128,23 @@ def analysis_line(src):
             "Expected a music breakdown folder with bars and melody notes."
         )
     grid = Grid(doc)
-    if grid.bpb != 4:
-        raise ValueError("This arranger currently uses 4/4.")
     unit = Q // BEAT
+    clock = Timeline()
+    previous_meter = previous_tempo = None
+    mixed = any(x[-1] != grid.bpb for x in grid.clock.segs)
+    for start, stop, _, _, beats in grid.clock.segs:
+        tick = max(0, grid.step(start) * unit)
+        tempo = round((stop - start) * 1e6 * grid.scale / beats)
+        if not 0 < tempo <= 0xFFFFFF:
+            raise ValueError(f"Invalid analysis tempo near {start:g}s.")
+        # At half speed, pairs of regular bars share one written measure.
+        # A varying beat count needs its own half-length measure.
+        meter = (beats, 4 * grid.scale if grid.half and mixed else 4)
+        if meter != previous_meter:
+            clock.meters[tick] = meter
+        if tempo != previous_tempo:
+            clock.tempos[tick] = tempo
+        previous_meter, previous_tempo = meter, tempo
     line = [(s * unit, p, e * unit, 82) for s, p, e in melody(doc, grid, center=False)]
     # Keep analysis changes at their grid positions, including inversions.
     evidence = {}
@@ -148,27 +152,26 @@ def analysis_line(src):
         if c.get("root_pc") is None:
             continue
         quality = c.get("quality") or "maj"
-        suffix = (
-            "m"
-            if quality.startswith("min")
-            else "dim"
-            if quality.startswith("dim")
-            else ""
-        )
+        suffix = {"maj": "", "min": "m", "min7": "m7"}.get(quality, quality)
+        if suffix not in TONES:
+            clock.diagnostics.setdefault("unsupported_qualities", []).append(quality)
+            continue
         name = NAMES[int(c["root_pc"]) % 12] + suffix
         a, b = grid.step(c["t0"]) * unit, grid.step(c["t1"]) * unit
         if c.get("bass_pc") is not None and c["bass_pc"] != c["root_pc"]:
             name += "/" + NAMES[int(c["bass_pc"]) % 12]
         if b > a:
             evidence[max(0, a)] = (b, name)
-    return line, mido.bpm2tempo(grid.bpm), evidence
+    clock.measure(line[-1][2] if line else 0)
+    return line, clock, evidence
 
 
-def fit(notes, low, high, breaks=()):
+def fit(notes, low, high, breaks=(), boundaries=None, forced=None):
     """Choose one shift per breath. Penalize leaps created at joins."""
     if not notes or not 0 <= low < high <= 127:
         raise ValueError("Supply melody notes and a valid MIDI range.")
     groups = [[notes[0]]]
+    floor = ceiling = notes[0][1]
     for a, b in zip(notes, notes[1:]):
         if (
             b[0] - a[2] >= Q / 2
@@ -176,6 +179,15 @@ def fit(notes, low, high, breaks=()):
             or any(a[0] < cut <= b[0] for cut in breaks)
         ):
             groups.append([])
+            floor = ceiling = b[1]
+        floor = min(floor, b[1])
+        ceiling = max(ceiling, b[1])
+        if forced is not None and math.ceil((low - floor) / 12) > math.floor(
+            (high - ceiling) / 12
+        ):
+            forced.append(b[0] / Q)
+            groups.append([])
+            floor = ceiling = b[1]
         groups[-1].append(b)
     costs, parents = {0: 0}, []
     for i, group in enumerate(groups):
@@ -236,14 +248,14 @@ def fit(notes, low, high, breaks=()):
                 72
                 + 0.55 * (v - 75)
                 + 12 * arc
-                + 3 * (s % BAR == 0)
+                + 3 * (s in boundaries if boundaries is not None else s % (4 * Q) == 0)
                 - 6 * (e - s < Q / 3)
             )
             line.append((s, p + k, e, min(118, max(24, round(touch)))))
     return line, report
 
 
-def harmony(line, count, evidence, symbols):
+def harmony(line, count, evidence, symbols, bars):
     """One plausible progression. Allow written chords and holes in the chart."""
     if symbols and len(symbols) != count:
         raise ValueError(
@@ -251,28 +263,45 @@ def harmony(line, count, evidence, symbols):
         )
     weights = [[0.0] * 12 for _ in range(count)]
     for s, p, e, _ in line:
-        for bar in range(s // BAR, (e - 1) // BAR + 1):
-            length = min(e, (bar + 1) * BAR) - max(s, bar * BAR)
-            weights[bar][p % 12] += length / Q + 0.36 * (s % (2 * Q) == 0)
+        for bar in range(bisect_right(bars, s) - 1, bisect_right(bars, e - 1)):
+            length = min(e, bars[bar + 1]) - max(s, bars[bar])
+            weights[bar][p % 12] += length / Q + 0.36 * (
+                s in (bars[bar], (bars[bar] + bars[bar + 1]) // 2)
+            )
     totals = [sum(col) for col in zip(*weights)]
-    scale = (0, 2, 4, 5, 7, 9, 11)
+    scales = [
+        ((0, 2, 4, 5, 7, 9, 11), ("", "m", "m", "", "", "m", "dim")),
+        ((0, 2, 3, 5, 7, 8, 10), ("m", "dim", "", "m", "m", "", "")),
+        ((0, 2, 3, 5, 7, 8, 11), ("m", "dim", "aug", "m", "", "", "dim")),
+        ((0, 2, 3, 5, 7, 9, 10), ("m", "m", "", "", "m", "dim", "")),
+        ((0, 2, 4, 5, 7, 9, 10), ("", "m", "dim", "", "m", "m", "")),
+    ]
 
-    def score(root):
+    def score(option):
+        root, (scale, _) = option
         return (
             sum(totals[(root + i) % 12] for i in scale)
             + 0.17 * totals[root]
-            + 0.12 * totals[(root + 9) % 12]
+            + 0.25 * (line[-1][1] % 12 == root)
         )
 
-    tonic = max(range(12), key=score)
-    options = [
-        NAMES[(tonic + i) % 12] + q
-        for i, q in zip(scale, ("", "m", "m", "", "", "m", "dim"))
-    ]
+    tonic, (scale, qualities) = max(
+        ((root, mode) for mode in scales for root in range(12)), key=score
+    )
+    options = [NAMES[(tonic + i) % 12] + q for i, q in zip(scale, qualities)]
+    # Admit borrowed harmony only with chromatic evidence.
+    for offset, quality in [(4, "7"), (5, "m"), (10, ""), (3, ""), (8, ""), (7, "7")]:
+        candidate = NAMES[(tonic + offset) % 12] + quality
+        if any(totals[p] and (p - tonic) % 12 not in scale for p in chord(candidate)):
+            if candidate not in options:
+                options.append(candidate)
     states, parents, origins = {None: 0}, [], []
     for bar, row in enumerate(weights):
         written = symbols[bar] if symbols else "?"
         fixed = written.split(",")[0] if written != "?" else evidence.get(bar)
+        if written != "?":
+            for item in written.split(","):
+                chord(item)
         origins.append(
             "written" if written != "?" else "analysis" if fixed else "suggested"
         )
@@ -313,24 +342,32 @@ def harmony(line, count, evidence, symbols):
     return list(reversed(names)), origins
 
 
-def changes(line, count, evidence, symbols):
+def changes(line, count, evidence, symbols, bars=None):
+    if bars is None:
+        bars = [i * 4 * Q for i in range(count + 1)]
     # Anchor automatic harmony to the chord sounding at each bar line.
     anchors = {}
     by_bar = [[] for _ in range(count)]
     for start, (end, symbol) in sorted(evidence.items()):
-        for i in range(start // BAR, min(count, (end - 1) // BAR + 1)):
+        for i in range(
+            max(0, bisect_right(bars, start) - 1),
+            min(count, bisect_right(bars, end - 1)),
+        ):
             anchors.setdefault(i, symbol)
-            by_bar[i].append((max(start, i * BAR), symbol))
-    names, origins = harmony(line, count, anchors, symbols)
+            by_bar[i].append((max(start, bars[i]), symbol))
+    names, origins = harmony(line, count, anchors, symbols, bars)
     result = []
     for i, (name, origin) in enumerate(zip(names, origins)):
         if origin == "written":
             group = symbols[i].split(",")
-            if len(group) not in (1, 2, 4):
-                raise ValueError("Use one, two or four chords per bar.")
-            points = [(i * BAR + j * BAR // len(group), n) for j, n in enumerate(group)]
+            if len(group) not in (1, 2, 3, 4, 6):
+                raise ValueError("Use one, two, three, four or six chords per bar.")
+            points = [
+                (bars[i] + j * (bars[i + 1] - bars[i]) // len(group), n)
+                for j, n in enumerate(group)
+            ]
         else:
-            points = by_bar[i] or [(i * BAR, name)]
+            points = by_bar[i] or [(bars[i], name)]
         for tick, symbol in points:
             if (
                 result
@@ -345,7 +382,7 @@ def changes(line, count, evidence, symbols):
 
 def voicing(name, low, ceiling, last):
     pcs = chord(name)
-    parts = name.split("/")
+    parts = name.replace("♭", "b").replace("♯", "#").split("/")
     if len(parts) > 2 or len(parts) == 2 and not re.fullmatch("[A-G][b#]?", parts[1]):
         raise ValueError(f"Invalid bass note in {name}.")
     bass = pcs[0] if len(parts) == 1 else chord(parts[1])[0]
@@ -354,18 +391,33 @@ def voicing(name, low, ceiling, last):
         raise ValueError(
             f"No room below the melody for {name}. Widen --range or move the melody up."
         )
-    base = min(choices, key=lambda p: abs(p - 45) + 0.85 * abs(p - last))
+    # When space allows, move down an octave rather than lose a defining tone.
+    required = (
+        set(pcs[:2] + pcs[3:4])
+        if len(pcs) > 3
+        else set(pcs)
+        if bass != pcs[0]
+        else {pcs[0]}
+    )
+
+    def placement(base):
+        available = {bass} | {
+            p % 12
+            for p in range(base + (5 if base <= 43 else 3), min(ceiling, base + 11) + 1)
+        }
+        return (len(required - available), abs(base - 45) + 0.85 * abs(base - last))
+
+    base = min(choices, key=placement)
     # Compact grip, avoiding close thirds in the bottom register.
     upper = [
         p
-        for p in range(base + 1, min(ceiling, base + 10) + 1)
-        if p % 12 in pcs
-        and p - base >= (5 if base <= 43 else 3)
-        and (bass == pcs[0] or p - base <= 7)
+        for p in range(base + 1, min(ceiling, base + 11) + 1)
+        if p % 12 in pcs and p - base >= (5 if base <= 43 else 3)
     ]
-    if len(pcs) > 3 and upper:
-        upper = [p for p in upper if p % 12 != pcs[2]] or upper
-    return [base] + upper[:2]
+    # Preserve roots on inversions and favor the quality over the fifth.
+    priority = [pcs[0], *pcs[3:4], pcs[1], *pcs[4:], *pcs[2:3]]
+    upper.sort(key=lambda p: priority.index(p % 12))
+    return [base] + sorted(upper[:2])
 
 
 def accompany(line, progression, end, low):
@@ -388,7 +440,14 @@ def accompany(line, progression, end, low):
         under_hold = bool(active and active[0][0] < s)
         velocity = 76 if under_hold else 66
         chart.append(
-            dict(beat=s / Q, chord=name, source=origin, grip=grip, velocity=velocity)
+            dict(
+                beat=s / Q,
+                chord=name,
+                source=origin,
+                grip=grip,
+                velocity=velocity,
+                omitted_pcs=sorted(set(chord(name)) - {p % 12 for p in grip}),
+            )
         )
         for n in grip:
             held.append((s, n, e, velocity))
@@ -416,11 +475,13 @@ def accompany(line, progression, end, low):
     return held, moving, chart
 
 
-def save(path, tempo, end, hands):
+def save(path, timeline, end, hands):
     midi = mido.MidiFile(ticks_per_beat=Q)
     clock = midi.add_track("Pulse")
-    clock.append(mido.MetaMessage("set_tempo", tempo=tempo))
-    clock.append(mido.MetaMessage("time_signature", numerator=4, denominator=4))
+    prev = 0
+    for t, msg in timeline.events():
+        clock.append(msg.copy(time=t - prev))
+        prev = t
     for ch, notes in enumerate(hands):
         tr = midi.add_track(("Melody", "Left hand")[ch])
         tr.append(mido.Message("program_change", channel=ch, program=0))
@@ -443,16 +504,41 @@ def save(path, tempo, end, hands):
     midi.save(path)
 
 
-def audition(folder):
+def check_listen():
+    missing = []
+    if not config.FLUIDSYNTH.is_file():
+        missing.append(
+            f"REA_AUDIO_FLUIDSYNTH must point to the FluidSynth executable ({config.FLUIDSYNTH})"
+        )
+    if not config.SOUNDFONT.is_file():
+        missing.append(
+            f"REA_AUDIO_SF2 must point to a GM SoundFont ({config.SOUNDFONT})"
+        )
+    if missing:
+        raise ValueError(". ".join(missing) + ". Omit --listen for MIDI only.")
+    try:
+        probe = subprocess.run(
+            [config.FLUIDSYNTH, "--version"], capture_output=True, timeout=10
+        )
+        if (
+            probe.returncode
+            or b"fluidsynth" not in (probe.stdout + probe.stderr).lower()
+        ):
+            raise ValueError(
+                "REA_AUDIO_FLUIDSYNTH did not identify itself as FluidSynth."
+            )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError(f"Cannot launch REA_AUDIO_FLUIDSYNTH: {exc}") from exc
+
+
+def audition(folder, names=("Melody", "Held", "Answer")):
     import numpy as np
-    import soundfile as sf
     import pyloudnorm as pyln
+    import soundfile as sf
 
     meter = pyln.Meter(44100)
     levels = {}
-    if not config.SOUNDFONT.is_file() or not config.FLUIDSYNTH.is_file():
-        raise ValueError("Set REA_AUDIO_SF2 and REA_AUDIO_FLUIDSYNTH or omit --listen.")
-    for name in ("Melody", "Held", "Answer"):
+    for name in names:
         wav = folder / (name + ".wav")
         subprocess.run(
             [
@@ -482,6 +568,67 @@ def audition(folder):
     return levels
 
 
+def source_only(args, reason=None):
+    """Preserve the full performance, including controllers, tempo and track roles."""
+    if (
+        args.src.is_dir()
+        or args.track is not None
+        or any((args.top_line, args.backing, args.chords, args.breaks, args.bounds))
+    ):
+        raise ValueError(
+            "--style source takes an unmodified MIDI file. Remove melody and chart options."
+        )
+    try:
+        mid = mido.MidiFile(args.src)
+    except (EOFError, IndexError, KeyError, OSError) as exc:
+        raise ValueError(f"Cannot read MIDI: {exc}") from exc
+    if mid.type == 2 or mid.ticks_per_beat <= 0:
+        raise ValueError("Use beat-based type 0 or type 1 MIDI.")
+    tracks = []
+    timing = []
+    for i, part in enumerate(mid.tracks):
+        pos = 0
+        pitches = []
+        for msg in part:
+            pos += msg.time
+            if msg.type == "note_on" and msg.velocity:
+                pitches.append(msg.note)
+            elif msg.type in ("time_signature", "set_tempo"):
+                if getattr(msg, "tempo", 1) <= 0 or getattr(msg, "numerator", 1) <= 0:
+                    raise ValueError(f"Invalid {msg.type} on track {i} at tick {pos}.")
+                timing.append(dict(beat=pos / mid.ticks_per_beat, **msg.dict()))
+        if pitches:
+            tracks.append(
+                dict(track=i, attacks=len(pitches), low=min(pitches), high=max(pitches))
+            )
+    if not tracks:
+        raise ValueError("No note attacks in MIDI.")
+    if args.listen and mid.length > 600:
+        raise ValueError("Use MIDI only for performances over ten minutes.")
+    report = dict(
+        schema="rea-audio/arrange/1",
+        style="source",
+        selection_reason=reason or "requested",
+        source="unchanged MIDI",
+        tracks=tracks,
+        timing=sorted(timing, key=lambda e: e["beat"]),
+        duration_s=mid.length,
+        changes=[],
+        takes=["Source.mid"],
+        listening=bool(args.listen),
+    )
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=args.out.parent) as d:
+        folder = Path(d) / "source"
+        folder.mkdir()
+        (folder / "Source.mid").write_bytes(args.src.read_bytes())
+        if args.listen:
+            report["lufs"] = audition(folder, ["Source"])
+        write_json(folder / "Arrangement.json", report)
+        publish_folder(folder, args.out)
+    return dict(folder=str(args.out), report="Arrangement.json", **report)
+
+
 def write(args):
     from .remake.keys import keyboard
 
@@ -489,26 +636,50 @@ def write(args):
     low, high = args.bounds or keyboard()
     if not 0 <= low < high <= 127 or high - low < 24:
         raise ValueError("Set --range to MIDI bounds at least two octaves apart.")
+    if args.listen:
+        check_listen()
+    if args.style == "source":
+        return source_only(args)
     if src.is_dir():
-        if args.track is not None or args.backing:
+        if args.track is not None or args.backing or args.top_line:
             raise ValueError("--track selects a MIDI track only.")
-        notes, tempo, evidence = analysis_line(src)
+        notes, clock, evidence = analysis_line(src)
     else:
-        notes, tempo, evidence = midi_line(src, args.track, args.backing)
-    if not notes or notes[0][0] < 0 or notes[-1][2] > BAR * 512:
+        try:
+            notes, clock, evidence = midi_line(
+                src, args.track, args.backing, args.top_line
+            )
+        except AmbiguousMelody as error:
+            if (
+                args.style != "auto"
+                or args.track is not None
+                or any(
+                    (args.top_line, args.backing, args.chords, args.breaks, args.bounds)
+                )
+            ):
+                raise
+            return source_only(args, str(error))
+    style = "both" if args.style == "auto" else args.style
+    if not notes or notes[0][0] < 0:
         raise ValueError(
             "Provide a nonempty melody of at most 512 bars starting at or after zero."
         )
-    count = (notes[-1][2] + BAR - 1) // BAR
-    if args.listen and count * 4 * tempo > 600_000_000:
+    bars = clock.boundaries
+    count = len(bars) - 1
+    if args.listen and clock.seconds() > 600:
         raise ValueError("Use MIDI only for arrangements over ten minutes.")
     if any(not 0 < b <= notes[-1][0] / Q for b in args.breaks):
         raise ValueError("Breaks must be within the melody in beats from zero.")
     line, phrases = fit(
-        notes, max(low + 15, min(57, high - 12)), high, [b * Q for b in args.breaks]
+        notes,
+        max(low + 15, min(57, high - 12)),
+        high,
+        [b * Q for b in args.breaks],
+        set(bars),
+        clock.diagnostics.setdefault("range_breaks", []) if args.top_line else None,
     )
-    progression = changes(line, count, evidence, args.chords)
-    held, moving, chart = accompany(line, progression, count * BAR, low)
+    progression = changes(line, count, evidence, args.chords, bars)
+    held, moving, chart = accompany(line, progression, bars[-1], low)
     if args.backing:
         for change in chart:
             if change["source"] == "analysis":
@@ -526,7 +697,11 @@ def write(args):
         changed_steps=broken,
         review_joins=changed,
         schema="rea-audio/arrange/1",
-        bpm=round(mido.tempo2bpm(tempo), 3),
+        bpm=round(mido.tempo2bpm(clock.tempos[0]), 3),
+        timing=[dict(beat=t / Q, **msg.dict()) for t, msg in clock.events()],
+        style=style,
+        input_diagnostics=clock.diagnostics,
+        duration_s=clock.seconds(),
         bounds=[low, high],
         bars=count,
         melody_notes=len(line),
@@ -539,14 +714,20 @@ def write(args):
     with tempfile.TemporaryDirectory(dir=args.out.parent) as d:
         folder = Path(d) / "piano"
         folder.mkdir()
+        names = []
         for name, hands in (
             ("Melody", [line]),
             ("Held", [line, held]),
             ("Answer", [line, moving]),
         ):
-            save(folder / (name + ".mid"), tempo, count * BAR, hands)
+            if name != "Melody" and style not in ("both", name.lower()):
+                continue
+            names.append(name)
+            save(folder / (name + ".mid"), clock, bars[-1], hands)
+        report["takes"] = [n + ".mid" for n in names[1:]]
+        report["left_notes"] = {n: report["left_notes"][n] for n in names[1:]}
         if args.listen:
-            report["lufs"] = audition(folder)
+            report["lufs"] = audition(folder, names)
         write_json(folder / "Arrangement.json", report)
         publish_folder(folder, args.out)
     return dict(
@@ -554,7 +735,7 @@ def write(args):
         bars=count,
         notes=len(line),
         report="Arrangement.json",
-        takes=["Held.mid", "Answer.mid"],
+        takes=report["takes"],
         review_joins=len(changed),
         changed_steps=len(broken),
         listening=bool(args.listen),

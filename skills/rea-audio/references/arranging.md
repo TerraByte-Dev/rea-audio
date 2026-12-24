@@ -135,7 +135,7 @@ shows the problems real songs showed. It is the test example in Keys' `tools/arr
 | Bar | Right hand (velocity 92) | Left hand |
 | --- | --- | --- |
 | 1 | E4 G4 A4 C5 | C3+E3+G3, held 4 beats (66) |
-| 2 | D5 (half) C5 B4 (8th) | B2+D3, held 4 beats (66): G/B as the nearest grip from C |
+| 2 | D5 (half) C5 B4 (8th) | B2+D3+G3, held 4 beats (66) in rea-audio to keep the G root |
 | 3 | A4 G4 E4 G4 | A2+C3+E3, held 4 beats (66) |
 | 4 | C5 (whole) | F2+C3 for 2 beats (66), then G2+D3 for 2 beats (76) |
 

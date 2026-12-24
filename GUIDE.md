@@ -24,6 +24,27 @@ check `source_interval` against `entry_interval` at each join. The `review_joins
 the entire line moves together. A half-beat rest or leap of seven semitones starts
 a new phrase. Supply extra boundaries with `--breaks 4 8` in beats from zero.
 
+### Choose what to keep
+
+For an existing performance try `rea-audio arrange performance.mid --style source --listen -o check`.
+`Source.mid` preserves the entire file byte for byte, including pedal, patches,
+overlapping parts and timing. The WAV uses the local GM bank. Its instruments can
+sound different from the original recording. No new accompaniment is inferred.
+
+The default `auto` keeps ambiguous polyphony or multiple pitched tracks intact when
+you give no reduction options. See `selection_reason` in `Arrangement.json`. For a
+single melody, the default gives both piano versions. To request just one, use
+`--style held` or `--style answer`. These are alternate arrangements of the same
+music. They do not represent instruments detected in the recording.
+
+For a deliberate reduction use `--track 1 --top-line`. Without a track number,
+`--top-line` picks the pitched track with the highest mean pitch. It keeps the
+highest new note at each onset and shortens overlaps. It can mistake a fill for
+the tune. Inspect `input_diagnostics` for dropped attacks, same-key retriggers
+and additional phrase breaks needed to fit the keyboard. To audit a folder
+without rendering, run `python -m scripts.audit_midi DIR` in the project environment.
+The strict and top-line checks cover input selection and range fitting only.
+
 - `Melody.mid` plays the fitted line with shaped velocity. `Held.mid` holds compact
   chords. `Answer.mid` looks for spaces between attacks. All three share the same tune.
 - `--listen` adds three stereo WAVs using local FluidSynth and a General MIDI bank
@@ -41,16 +62,28 @@ uv run --python 3.11 rea-audio arrange docs/Lead.mid --chords Fmaj7 E7 Am7 Dm7 -
 ```
 
 Give one chord argument per bar. Use `"?"` for an automatic bar, `G/B` for an inversion
-or `"F,G"` for two equal changes. Four equal changes also work. A new constraint can
+or `"F,G"` for two equal changes. Three, four or six equal changes also work. A new constraint can
 change neighboring suggestions. Use a complete chart to lock every bar.
 
 Already analyzed a recording? Try `rea-audio arrange out/song-quick --range 36 84 -o piano`.
-The existing lead and chord estimates follow the analysis grid at a steady practice
-tempo. Chords reduce to simple shapes and missing bars get suggestions. Inspect each
-change and listen for wrong notes before calling it playable. MIDI input needs one
-non-overlapping melody on a steady 4/4 clock. Up to 512 bars through the last melody
-note are supported. WAV renders are limited to ten minutes. Fingering, pedal and
-expressive bends need human review.
+MIDI reductions retain tempo and meter changes at 480 ticks per quarter. A meter
+change starts a fresh bar. Breakdown inputs use the analysis clock, including
+estimated tempo changes. Review inferred downbeats before trusting the chart.
+The reduction limit is 512 bars through the last melody note. Listening renders
+are limited to ten minutes. Source copies do not have the 512-bar limit.
+
+Check each change's `source` (written, MIDI backing, analysis or suggested).
+Written bars take priority. Suggestions weigh major, natural and harmonic minor,
+Dorian and Mixolydian collections with some borrowed chords. They can miss a key
+change. The chart accepts examples such as `C/E`, `Bbmaj7`, `Dm7b5`, `Csus2`,
+`Fadd9`, `G7sus4` and `Am9`. A left hand has room for up to three pitches.
+Check `omitted_pcs` for chord tones missing from the grip (C = 0). The melody
+can still carry one of those tones.
+
+For `--listen`, run `fluidsynth --version` first. If it is outside PATH, set
+`REA_AUDIO_FLUIDSYNTH` to the executable itself, including `fluidsynth.exe` on Windows.
+Set `REA_AUDIO_SF2` to the GM bank file. Installing the bank does not install the player.
+Omit `--listen` for MIDI and the report alone.
 
 ### Find edit points and trigger sounds
 

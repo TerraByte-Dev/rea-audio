@@ -19,7 +19,11 @@ When the audio drives the picture, use [motion controls](../../scripts/conductor
 Analyze once with `rea-audio motion`. Bind an audible property to a visible action,
 check a handful of frames against the sound, then render. The peak bin can be a harmonic.
 
-For piano arrangements use `rea-audio arrange` on a melody MIDI or saved breakdown.
+For an intact MIDI performance use `rea-audio arrange song.mid --style source -o study`.
+For a piano reduction select the melody track and use `--style held` or `--style answer`.
+Only use `--top-line` for deliberate voice reduction. Report dropped notes and range breaks.
+Distinguish the source, fitted melody, inferred harmony and alternate arrangements. Never label them as separated stems.
+Check the timing map, chord sources and omitted pitch classes before claiming fidelity.
 See [keyboard choices](../../GUIDE.md#arrange-a-piano-part) and [musical judgment](references/arranging.md).
 Keep the source line and compare both hands. Flag octave changes at phrase joins.
 For edit points or audio-driven events use [cues](../../GUIDE.md#find-edit-points-and-trigger-sounds).

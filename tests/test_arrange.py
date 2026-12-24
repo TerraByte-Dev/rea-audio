@@ -48,7 +48,7 @@ def test_band_to_49_keys(scratch):
     assert [c["chord"] for c in doc["changes"]] == ["C", "G/B", "Am", "F", "G"]
     assert [c["grip"] for c in doc["changes"]] == [
         [48, 52, 55],
-        [47, 50],
+        [47, 50, 55],
         [45, 48, 52],
         [41, 48],
         [43, 50],
@@ -58,7 +58,7 @@ def test_band_to_49_keys(scratch):
     assert [p for _, p, _ in rhs] == [64, 67, 69, 72, 74, 72, 71, 69, 67, 64, 67, 72]
     assert rhs == notes(root / "Answer.mid", 1) == notes(root / "Melody.mid", 1)
     assert notes(root / "Held.mid", 2) != notes(root / "Answer.mid", 2)
-    assert len(notes(root / "Held.mid", 2)) == 12
+    assert len(notes(root / "Held.mid", 2)) == 13
     for file in root.glob("*.mid"):
         assert abs(mido.MidiFile(file).length - 16 * 60 / 90) < 0.001
         assert all(m.channel != 9 for m in mido.MidiFile(file) if m.type == "note_on")
