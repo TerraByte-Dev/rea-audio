@@ -1,16 +1,22 @@
 # Read a room, loop its tone, export its IR (`rea-audio room`)
 
-`room` tells you what room a recording was made in. It writes that room's tone as a loop to fill edits. Given a dry
-take or a sweep, it also exports the room's impulse response for any convolution reverb. It runs no model.
+Estimate how long a sound rings out. A dry take of the same performance lets you measure the impulse response.
+For a voice that repeats at a fixed delay in a single file, start with [signals](signals.md#check-an-echo).
 
 ```sh
 rea-audio room recording.wav -o room                      # blind: decay times and room tone
-rea-audio room recording.wav --dry close-mic.wav -o room  # plus the IR, DRR, C50, C80
+rea-audio room recording.wav --dry close-mic.wav --tone-s 0 -o paired
 rea-audio room --make-sweep -o sweep                      # Sweep.wav to play in the room
 rea-audio room swept.wav --dry sweep/Sweep.wav -o room    # the IR from that sweep
 ```
 
-## Blind: from any recording
+Use a new output folder for each run. `--tone-s 0` skips the room-tone loop.
+
+Read `paired/room.json` first. If `ir.fit_db` is above −15 dB, check the take and alignment before interpreting
+the response. `ir.isolated_returns_ms` lists distinct peaks relative to the strongest impulse. An empty list
+means the scan found no clear pattern of isolated returns. A train of echoes can make decay times misleading.
+
+## From one recording
 
 This mode reads RT60 and EDT per octave from the recording's own free decays: every place a word or note stops and
 the room rings out.
@@ -43,8 +49,8 @@ aligned first.
     known amount, which is put back.
   - A sweep (`--make-sweep`: exponential, 20 Hz-20 kHz, 8 s, -6 dBFS) uses one regularized deconvolution over the
     whole file.
-- **Trimming:** the IR is cut where it meets its own noise floor. A tail that is still falling at its end, such as a
-  clean synthetic IR, is kept whole. For the timings only, the floor's power is also subtracted and the energy past
+- **Trimming** normally stops at the noise floor. The export keeps strong late returns across quiet gaps
+  and retains a tail that is still falling at the end. For timing, the floor's power is subtracted and the energy past
   the cut is added back (Lundeby, ISO 3382-1). `IR.wav` keeps its samples as they are.
 
 From the IR, the report gives:

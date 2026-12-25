@@ -72,6 +72,11 @@ def _action(args):
             except ValueError as e:
                 raise ValueError("--range is LOW-HIGH in Hz, e.g. 200-2500") from e
             report = instrument_model.write(args.src, args.out, fmin=lo, fmax=hi)
+        elif args.cmd == "signals":
+            from . import signals
+
+            _check_out_root(args.out.absolute().parent)
+            report = signals.write(args.src, args.out, reduce_echo=args.reduce_echo)
         elif args.cmd == "room":
             from . import room
 
@@ -343,12 +348,17 @@ def register(sub):
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for MODEL.md, proof.json, instrument/, "
                    "performance/, render/, residual/")
     p.set_defaults(fn=_action)
+    p = sub.add_parser("signals", help="locate repeated beeps, persistent tones and possible delayed copies")
+    p.add_argument("src", type=Path, help="mono or stereo recording")
+    p.add_argument("--reduce-echo", action="store_true", help="try a reversible edit for one fixed delayed copy")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for signals.json, Listen.html and WAVs")
+    p.set_defaults(fn=_action)
     p = sub.add_parser("room", help="read a recording's room (RT60/EDT per octave, blind), loop its room tone, and "
                        "with --dry or a sweep export its IR with DRR, C50, C80")
     p.add_argument("src", type=Path, nargs="?", help="the recording in the room")
     p.add_argument("--dry", type=Path, help="the same performance before the room (a close mic, a DI) or the sweep "
                    "that was played: exports IR.wav")
-    p.add_argument("--tone-s", type=float, default=30.0, help="length of RoomTone.wav in seconds (default 30)")
+    p.add_argument("--tone-s", type=float, default=30.0, help="seconds of RoomTone.wav (default 30, use 0 to skip)")
     p.add_argument("--make-sweep", action="store_true", help="only write Sweep.wav to play in the room")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for ROOM.md, room.json, RoomTone.wav, "
                    "IR.wav")

@@ -191,6 +191,12 @@ def _floor_cut(tail: np.ndarray, subtract: bool = True) -> np.ndarray:
     pk = int(np.argmax(smooth))
     below = np.flatnonzero(smooth[pk:] < floor + 5)
     end = (pk + int(below[0])) * w if len(below) else n * w
+    # A quiet gap before an isolated reflection is not the end of the response.
+    # Keep clearly resolved returns, with room for the 20 ms export fade. The
+    # peak-relative bound avoids chasing numerical leakage in a quiet tail.
+    strong = np.flatnonzero(env > max(floor + 15, float(env.max()) - 48))
+    if strong.size and strong[-1] * w >= end:
+        end = min(len(tail), (int(strong[-1]) + 4) * w)
     cut = tail[: max(end, 5 * w)]
     if not subtract:
         return cut
@@ -208,6 +214,23 @@ def trim(h: np.ndarray, subtract: bool = True) -> tuple[np.ndarray, int]:
     if fade > 1:
         out[-fade:] *= np.hanning(2 * fade)[fade:]
     return out, pk - a
+
+
+def _isolated_returns(h: np.ndarray, peak: int) -> list[float]:
+    """Report distinct impulses only when they explain most of the late energy."""
+    block = int(.030 * SR)
+    tail = h[peak + block:]
+    if not len(tail) or h[peak] == 0:
+        return []
+    radius = round(.002 * SR)
+    peaks, _ = signal.find_peaks(np.r_[0, abs(tail), 0], height=.08 * abs(h[peak]), distance=block)
+    peaks -= 1
+    if not 1 <= len(peaks) <= 10:
+        return []
+    energy = sum(np.sum(tail[max(0, p - radius):p + radius + 1] ** 2) for p in peaks)
+    if energy < .85 * np.sum(tail ** 2):
+        return []
+    return [round(float((p + block) * 1000 / SR), 2) for p in peaks]
 
 
 def ir_metrics(h: np.ndarray) -> dict:
@@ -230,7 +253,8 @@ def ir_metrics(h: np.ndarray) -> dict:
     after = h[d_end:]
     env = ndimage.uniform_filter1d(after ** 2, int(0.001 * SR)) if len(after) else after
     first = int(np.argmax(env >= 0.1 * env.max())) if len(env) and env.max() > 0 else 0
-    out = {"rt60_s": None, "edt_s": None, "clear_of_noise_db": _r(reach, 1),
+    out = {"isolated_returns_ms": _isolated_returns(h, pk),
+           "rt60_s": None, "edt_s": None, "clear_of_noise_db": _r(reach, 1),
            "rt60_broadband_s": _r(_decay_time(h[pk:], reach)),
            "t30_broadband_s": _r(_slope_time(edc, -5, -35)) if reach >= 45 else None,
            "edt_broadband_s": _r(_slope_time(edc, 0, -10)) if reach >= CLEAR_DB else None,
@@ -405,15 +429,17 @@ def write(src: Path | None, out: Path, *, dry: Path | None = None, tone_s: float
         raise ValueError(f"Provide a local audio file: {src}")
     if dry is not None and not dry.is_file():
         raise ValueError(f"Provide a local audio file: {dry}")
-    if tone_s <= 0 or tone_s > 600:
+    if not 0 <= tone_s <= 600:
         raise ValueError("--tone-s is 0-600 seconds")
     x = decode(src.resolve(), sr=SR).astype(np.float64)
     rate = max(8000, file_rate(src))                    # read at 44.1 kHz; the files come back at the session's rate
     if np.allclose(x[:, 0], x[:, 1], atol=1e-7):
         x = x[:, 0]
     info = {"format": "audio-room/1", "source": src.name, "rate_hz": rate, "blind": blind(x)}
-    tone, tinfo = room_tone(x, tone_s)
-    info["room_tone"] = tinfo
+    tone = None
+    if tone_s:
+        tone, tinfo = room_tone(x, tone_s)
+        info["room_tone"] = tinfo
     ir = None
     if dry is not None:
         from . import proof
@@ -432,8 +458,18 @@ def write(src: Path | None, out: Path, *, dry: Path | None = None, tone_s: float
         ir = ir / (gain + 1e-20) * 10 ** (-1 / 20)
     b = info["blind"]
     timed = ir is not None and info["ir"]["rt60_s"] is not None
+    poor_fit = ir is not None and info["ir"]["fit_db"] > -15
     lead = (words(info["ir"]["rt60_s"], info["ir"]["by_octave"], info["ir"]["drr_db"]) if timed
             else words(b["rt60_s"], b["by_octave"]))
+    returns = info["ir"]["isolated_returns_ms"] if ir is not None else []
+    if returns:
+        times = ", ".join(f"{ms:g}" for ms in returns)
+        lead = f"Isolated returns at {times} ms after the strongest impulse. Check IR.wav for the spacing."
+    elif ir is not None and not timed:
+        lead = "No reliable mid-band decay time from the paired recordings."
+    if poor_fit:
+        lead = ("Poor match between the dry and recorded takes. Check alignment and compare the "
+                "export by ear before interpreting any decay or room estimate.")
     md = ["# Room", "", f"{src.name}", "", lead, "",
           "| Octave (Hz) | Blind RT60 (s) | Blind EDT (s) | Decays |" + (" IR RT60 (s) | IR EDT (s) |" if ir is not None
                                                                      else ""),
@@ -449,24 +485,35 @@ def write(src: Path | None, out: Path, *, dry: Path | None = None, tone_s: float
     md += ["", f"Blind confidence: {b['confidence']} (from {nd} free decay{'' if nd == 1 else 's'})."]
     if ir is not None:
         i = info["ir"]
-        if timed:
-            said = (f"IR from {dry.name}: RT60 {i['rt60_s']} s, EDT {i['edt_s']} s, DRR {i['drr_db']} dB, "
-                    f"C50 {i['c50_db']} dB, C80 {i['c80_db']} dB, pre-delay {i['predelay_ms']} ms. The dry take "
+        if returns:
+            said = (f"Fit error with {dry.name} through the response is {i['fit_db']} dB. "
+                    "Spaced impulses can give misleading decay times.")
+        elif timed:
+            measures = ", ".join(f"{label} {i[key]} {unit}" for key, label, unit in (
+                ("rt60_s", "RT60", "s"), ("edt_s", "EDT", "s"), ("drr_db", "DRR", "dB"),
+                ("c50_db", "C50", "dB"), ("c80_db", "C80", "dB"), ("predelay_ms", "pre-delay", "ms"))
+                if i[key] is not None)
+            said = (f"IR from {dry.name}: {measures}. The dry take "
                     f"through IR.wav explains the recording to {i['fit_db']} dB (lower is better; -15 dB or under "
                     "is a good fit).")
+        elif i['clear_of_noise_db'] >= CLEAR_DB:
+            said = (f"The response has no usable decay slope in the required bands. "
+                    f"Fit error with {dry.name} is {i['fit_db']} dB.")
         else:
             said = (f"The impulse response from {dry.name} is too noisy to time: {i['clear_of_noise_db']} dB of its "
                     f"decay stands clear of the noise, and timing it takes about {CLEAR_DB:g} in every octave. The dry "
                     f"take through it explains the recording to {i['fit_db']} dB. Use the blind numbers above, or play "
                     "a sweep in the room (`--make-sweep`) for an IR worth loading in a reverb.")
         md += ["", said]
-    t = tinfo
-    md += ["", f"RoomTone.wav: {tone_s:g} s, {t['how']} from {t['pause_s']} s of pauses, {t['level_dbfs']} dBFS"
-           + (f", with {t['hum']['hz']} Hz hum" if "hum" in t else "") + "."]
+    if tone is not None:
+        t = tinfo
+        md += ["", f"RoomTone.wav: {tone_s:g} s, {t['how']} from {t['pause_s']} s of pauses, {t['level_dbfs']} dBFS"
+               + (f", with {t['hum']['hz']} Hz hum" if "hum" in t else "") + "."]
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage = Path(tmp) / "result"
         stage.mkdir()
-        save_wav(stage / "RoomTone.wav", resample(tone, SR, rate), rate)
+        if tone is not None:
+            save_wav(stage / "RoomTone.wav", resample(tone, SR, rate), rate)
         if ir is not None:
             save_wav(stage / "IR.wav", resample(ir, SR, rate), rate)
         write_json(stage / "room.json", info)
