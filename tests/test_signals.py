@@ -76,6 +76,16 @@ def test_frequency_drift_does_not_double_count_a_burst(monkeypatch):
     assert result[0]["events"][0]["end_s"] == 1.295
 
 
+def test_quiet_dip_inside_one_window_preserves_the_full_burst(monkeypatch):
+    points = [(start + n * .01, 1750., strength)
+              for start, strength in ((.25, .5), (.41, .16), (1.5, .6)) for n in range(11)]
+    points.extend((1.61 + n * .01, 1750., .5) for n in range(6))
+    monkeypatch.setattr(signals, "_peaks", lambda x, sr: iter(points))
+    events = signals.tones(np.zeros(24000), 12000)[0]["events"]
+    assert len(events) == 2
+    assert events[0]["start_s"] == .245 and events[0]["end_s"] == .515
+
+
 def test_persistent_peak_bin_and_single_burst():
     # DFT basis vector tests peak interpolation at a non-bin frequency.
     sr = 11025

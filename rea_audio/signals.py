@@ -74,7 +74,9 @@ def tones(x, sr):
         # Mild drift can split one beep into adjacent tracks. Count contiguous time once.
         spans = []
         for f, a, b, s in sorted(group, key=lambda e: e[1]):
-            if spans and a - spans[-1][2] < .04:
+            # Bridge a brief dip within one analysis window when the pitch agrees.
+            gap = a - spans[-1][2] if spans else np.inf
+            if gap < .04 or (gap <= .065 and abs(f - spans[-1][0]) < max(2, f * .001)):
                 prev, start, end, share = spans.pop()
                 weight = (end - start) / (end - start + b - a)
                 f = prev * weight + f * (1 - weight)
