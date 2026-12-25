@@ -28,6 +28,8 @@ seconds and 30% of the clip. Speech and music can match either pattern. Listen b
 
 ## Check an echo
 
+If you have both microphone tracks, start with [mics](mics.md). It can measure whether the delay changes.
+
 Use a stretch with at least nine seconds of active audio. The test looks for one copy delayed by 30–600 ms
 at a steady level. It compares the delay across separate three-second windows. Repeated rhythms can fool it.
 For room decay or several reflections, use [room](room.md).

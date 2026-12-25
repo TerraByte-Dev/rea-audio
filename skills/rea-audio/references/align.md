@@ -1,5 +1,7 @@
 # Align takes and comp the best phrases (`rea-audio align`, `rea-audio comp`)
 
+For two microphones recording the same event, check [clock drift and spill](mics.md) first.
+
 ## align
 
 `align` puts takes of the same part on one clock without changing their pitch. That covers a vocal sung twice, a

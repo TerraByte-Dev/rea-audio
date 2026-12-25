@@ -94,6 +94,7 @@ Verify the files and tell me which conclusions are estimates.
 
 | Start with | Ask your agent | Open or reuse |
 | --- | --- | --- |
+| Two mics in one conversation | [Sync the recorders and reduce the other voice on each mic.](skills/rea-audio/references/mics.md) | Aligned WAVs, removed audio and switchable listening examples |
 | A radio recording | [Mark every recurring beep.](skills/rea-audio/references/signals.md) | Clickable timestamps, frequencies by channel and Audacity labels |
 | A call where I hear myself twice | [Is there a delayed copy?](skills/rea-audio/references/signals.md#check-an-echo) | Delay in samples, a reversible edit when supported and the audio removed |
 | A voice memo or video | [Where can I fit a sound effect?](GUIDE.md#find-edit-points-and-trigger-sounds) | Quiet windows, Audacity labels and WebVTT cues |

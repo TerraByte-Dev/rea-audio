@@ -72,6 +72,11 @@ def _action(args):
             except ValueError as e:
                 raise ValueError("--range is LOW-HIGH in Hz, e.g. 200-2500") from e
             report = instrument_model.write(args.src, args.out, fmin=lo, fmax=hi)
+        elif args.cmd == "mics":
+            from . import mics
+
+            _check_out_root(args.out.absolute().parent)
+            report = mics.write(args.ref, args.other, args.out, repair=args.repair)
         elif args.cmd == "signals":
             from . import signals
 
@@ -347,6 +352,12 @@ def register(sub):
     p.add_argument("--range", default="60-2000", help="pitch range LOW-HIGH in Hz to track (default 60-2000)")
     p.add_argument("-o", "--out", type=Path, required=True, help="new folder for MODEL.md, proof.json, instrument/, "
                    "performance/, render/, residual/")
+    p.set_defaults(fn=_action)
+    p = sub.add_parser("mics", help="measure clock drift and spill across two mono recordings of one event")
+    p.add_argument("ref", type=Path, help="mic A, the reference timeline")
+    p.add_argument("other", type=Path, help="mic B, recorded at the same event")
+    p.add_argument("--repair", action="store_true", help="export aligned tracks and reduce supported close-mic spill")
+    p.add_argument("-o", "--out", type=Path, required=True, help="new folder for mics.json, windows.tsv and edits")
     p.set_defaults(fn=_action)
     p = sub.add_parser("signals", help="locate repeated beeps, persistent tones and possible delayed copies")
     p.add_argument("src", type=Path, help="mono or stereo recording")

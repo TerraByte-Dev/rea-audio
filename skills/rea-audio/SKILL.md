@@ -124,6 +124,7 @@ These commands use local recordings directly and need no prior song analysis.
 | Task | Start with |
 |---|---|
 | Recover dialogue from a single recording, detect a possible added layer, or remove a repeating bed | [`isolate`](references/isolate.md). Never supply a second export for a one-file test. |
+| Sync two recorders or reduce voice spill | [`mics`](references/mics.md) A.wav B.wav -o scan. Same event, two mono tracks. For an edit add `--repair` and use a new folder. Check `edit.status` before promising WAVs. |
 | Mark recurring beeps or check for a delayed copy in one recording | [`signals`](references/signals.md) FILE -o scan. Read `scan/signals.json`. Quote the channel and time. Only request `--reduce-echo` for an edit. Check `reduction.status` before opening any edit files. |
 | Find an edit, compare a mix to its encode, or make a blind listening test | [`diff`](references/difference.md) on two versions of one performance. Play the difference at its real level and boosted. Background re-rendered, re-played, drifted, remixed or in another room: `--robust`. Backgrounds are different music: `--stems` (`--separator deformer` for 12 parts). |
 | Turn a sound into instruments, a beat or a playable kit | `flip`, then edit `Score.mid` and render with `--score` |
